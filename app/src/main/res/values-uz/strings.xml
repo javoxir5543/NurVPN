@@ -483,4 +483,18 @@
     <string name="os_amnezia_6_name">AmneziaWG 6</string>
     <string name="os_amnezia_6_desc">ClashWARP 22 #3 — 162.159.192.1</string>
     <string name="kill_switch_partial_warning">Always-on yoqilgan, lekin "VPN\'siz ulanishni bloklash" YOQILMAGAN — VPN uzilsa IP oshkor bo\'ladi. Sozlamalarda yoqing.</string>
+    <string name="nv_notif_ks_blocked">NurVPN • Kill-switch: internet bloklandi</string>
+    <string name="nv_notif_no_internet">NurVPN • Ulangan, lekin internet yo\'q</string>
+    <string name="nv_limit_title">Obuna limiti tugagan</string>
+    <string name="nv_limit_msg_traffic">%1$s: trafik limiti tugagan (%2$s / %3$s). Provayder serveri trafikni uzadi, shuning uchun ulanish bloklandi.</string>
+    <string name="nv_limit_msg_expired">%1$s: obuna muddati tugagan (%2$s). Provayder serveri ulanishni rad etadi, shuning uchun ulanish bloklandi.</string>
+    <string name="nv_limit_btn_recheck">Qayta tekshirish</string>
+    <string name="nv_limit_btn_anyway">Baribir ulanish</string>
+    <string name="nv_limit_btn_close">Yopish</string>
+    <string name="nv_limit_checking">Obuna holati tekshirilmoqda…</string>
+    <string name="nv_limit_traffic_short">Trafik tugagan</string>
+    <string name="nv_notif_limit_traffic">NurVPN • Trafik limiti tugagan</string>
+    <string name="nv_notif_limit_expired">NurVPN • Obuna muddati tugagan</string>
+    <string name="nv_notif_limit_renewed">NurVPN • Obuna yangilandi, qayta ulanmoqda</string>
+    <string name="nv_sub_renewed">Obuna yangilandi: %1$s. Ulanishingiz mumkin.</string>
 </resources>

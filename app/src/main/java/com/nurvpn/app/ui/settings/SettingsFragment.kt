@@ -17,7 +17,6 @@ import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 import com.google.android.material.materialswitch.MaterialSwitch
 import com.nurvpn.app.R
-import com.nurvpn.app.core.Protocol
 import com.nurvpn.app.core.TunnelState
 import com.nurvpn.app.core.ServerItem
 import com.nurvpn.app.core.AWGEditorBus
@@ -39,7 +38,6 @@ import com.nurvpn.app.storage.HwidStore
 import com.nurvpn.app.storage.AdvSettings
 import com.nurvpn.app.util.DNSLeakProtection
 import com.nurvpn.app.util.IPv6Blocker
-import com.nurvpn.app.util.LeakResult
 import com.nurvpn.app.util.LeakTester
 import com.nurvpn.app.util.ThemeHelper
 import com.nurvpn.app.ui.MainActivity
@@ -612,7 +610,7 @@ class SettingsFragment : Fragment() {
                 "ipv6Blocked=${LeakTester.lastIpv6Blocked}")
         } catch (_: Throwable) {}
 
-        LeakTester.test { r ->
+        LeakTester.test(requireContext().applicationContext) { r ->   // NV-LEAK-01
             if (!isAdded) return@test
             activity?.runOnUiThread {
                 val v2 = view ?: return@runOnUiThread

@@ -14,10 +14,10 @@ object KillSwitchStore {
     private const val PREFS = "nurvpn_security"
     private const val KEY = "kill_switch"
 
-    /** Yoqilganmi? (sukut: O'CHIQ — foydalanuvchi o'zi yoqadi) */
+    /** Yoqilganmi? NV-KS-01: sukut YONIQ (bo'shliqsiz himoya); Sozlamalarda o'chirish mumkin. */
     fun isEnabled(ctx: Context): Boolean =
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean(KEY, false)
+            .getBoolean(KEY, true)
 
     /** Yoqish/o'chirish. */
     fun setEnabled(ctx: Context, enabled: Boolean) {

@@ -1,144 +1,52 @@
-# ═══════════════════════════════════════════════════════════════
-# NurVPN — ProGuard / R8 qoidalari
-# ═══════════════════════════════════════════════════════════════
+# ====================================================================
+# NurVPN - R8 qoidalari  [NV-DEPS-02]
+#
+# AGP'ning proguard-android-optimize.txt (enum, Parcelable, native, View) va AAPT2 qoidalari
+# (Manifest va layout'dagi klasslar) AVTOMATIK qo'shiladi; AndroidX, Material, ZXing va biometric
+# o'z "consumer" qoidalarini olib keladi. Shu sababli ilova paketlari (core, storage, parser,
+# config, util, ui) va kutubxonalar uchun keng "-keep ... { *; }" qoidalari OLIB TASHLANDI:
+# ilovada reflection / Gson / JNI yo'q (libbox bundan mustasno), shuning uchun R8 ularni
+# kichraytiradi, optimallashtiradi va nomlarini qisqartiradi. Eski fayl: .fix-backups/ ichida.
+# ====================================================================
 
-# ═══════════════════════════════════════════════════════════════
-# 1. libbox (sing-box Go + JNI) — reflection + JNI calls
-# ═══════════════════════════════════════════════════════════════
+# 1. libbox (sing-box Go + gomobile JNI): Go tomoni klass va metod NOMLARI bo'yicha chaqiradi.
 -keep class io.nekohasekai.libbox.** { *; }
--keep interface io.nekohasekai.libbox.** { *; }
--keepclassmembers class io.nekohasekai.libbox.** { *; }
 -keep class go.** { *; }
--keepclassmembers class go.** { *; }
-
-# Reflection ishlatadigan interfeyslar
--keepclassmembers class * implements io.nekohasekai.libbox.PlatformInterface { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.CommandServerHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.CommandClientHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.InterfaceUpdateListener { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.HTTPResponseWriteToProgressHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.NetworkQualityTestHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.OpenConnectStatusHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.OpenVPNStatusHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.STUNTestHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.TailscalePingHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.TailscaleSSHHandler { *; }
--keepclassmembers class * implements io.nekohasekai.libbox.TailscaleStatusHandler { *; }
-
-# Aniq klasslar (Libbox$proxy* bilan chaqiriladi)
--keep class io.nekohasekai.libbox.Libbox { *; }
--keep class io.nekohasekai.libbox.Libbox$* { *; }
--keep class io.nekohasekai.libbox.CommandClient { *; }
--keep class io.nekohasekai.libbox.CommandServer { *; }
--keep class io.nekohasekai.libbox.PlatformInterface { *; }
--keep class io.nekohasekai.libbox.SystemProxyStatus { *; }
--keep class io.nekohasekai.libbox.SetupOptions { *; }
--keep class io.nekohasekai.libbox.TunOptions { *; }
--keep class io.nekohasekai.libbox.RoutePrefix { *; }
--keep class io.nekohasekai.libbox.ConnectionOwner { *; }
--keep class io.nekohasekai.libbox.LocalDNSTransport { *; }
--keep class io.nekohasekai.libbox.WIFIState { *; }
--keep class io.nekohasekai.libbox.NetworkInterface { *; }
--keep class io.nekohasekai.libbox.NetworkInterfaceIterator { *; }
--keep class io.nekohasekai.libbox.StringIterator { *; }
--keep class io.nekohasekai.libbox.PlatformUser { *; }
--keep class io.nekohasekai.libbox.ShellSession { *; }
--keep class io.nekohasekai.libbox.BridgeOptions { *; }
--keep class io.nekohasekai.libbox.BridgeSession { *; }
--keep class io.nekohasekai.libbox.Notification { *; }
-
+# libbox interfeyslarini amalga oshiruvchi ilova klasslari (PlatformInterface, CommandServerHandler, ...)
+-keepclassmembers class * implements io.nekohasekai.libbox.** { *; }
 -dontwarn io.nekohasekai.libbox.**
 -dontwarn go.**
 
-# ═══════════════════════════════════════════════════════════════
-# 2. Kotlin
-# ═══════════════════════════════════════════════════════════════
--keep class kotlin.Metadata { *; }
--keepclassmembers class kotlin.Metadata { public <methods>; }
--keepclassmembers class **$WhenMappings { <fields>; }
--keepclassmembers class kotlin.Lazy { *; }
--keep class kotlin.jvm.internal.** { *; }
--dontwarn kotlin.**
--dontwarn kotlinx.**
+# 2. Fragment'lar jarayon o'ldirilgandan keyin FragmentManager tomonidan reflection bilan tiklanadi
+-keepclassmembers class * extends androidx.fragment.app.Fragment { public <init>(); }
 
-# Coroutines
--keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
--keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
--keepclassmembers class kotlinx.coroutines.** { volatile <fields>; }
--dontwarn kotlinx.coroutines.**
-
-# ═══════════════════════════════════════════════════════════════
-# 3. App data classes (JSON / storage)
-# ═══════════════════════════════════════════════════════════════
--keep class com.nurvpn.app.core.** { *; }
--keep class com.nurvpn.app.storage.** { *; }
--keep class com.nurvpn.app.parser.** { *; }
--keep class com.nurvpn.app.config.** { *; }
--keep class com.nurvpn.app.util.** { *; }
-
-# ═══════════════════════════════════════════════════════════════
-# 4. Android komponentlar (Manifest'da)
-# ═══════════════════════════════════════════════════════════════
--keep class com.nurvpn.app.ui.MainActivity { *; }
--keep class com.nurvpn.app.ui.awg.AWGEditorActivity { *; }
--keep class com.nurvpn.app.ui.awg.MasqueEditorActivity { *; }
--keep class com.nurvpn.app.ui.editor.ServerEditorActivity { *; }
--keep class com.nurvpn.app.ui.split.SplitAppsActivity { *; }
--keep class com.nurvpn.app.ui.qr.QrScanActivity { *; }
--keep class com.nurvpn.app.ui.qr.QrShowDialog { *; }
--keep class com.nurvpn.app.service.NurVpnService { *; }
--keep class com.nurvpn.app.service.NurVpnTileService { *; }
-
-# ═══════════════════════════════════════════════════════════════
-# 5. Annotations, source info (crash log uchun)
-# ═══════════════════════════════════════════════════════════════
--keepattributes *Annotation*
--keepattributes Signature
--keepattributes InnerClasses
--keepattributes EnclosingMethod
--keepattributes SourceFile
--keepattributes LineNumberTable
+# 3. Crash log: stack trace'da fayl nomi va qator raqami qolsin
+-keepattributes SourceFile,LineNumberTable,*Annotation*
 -renamesourcefileattribute SourceFile
--keepclassmembers class * {
-    @androidx.annotation.Keep <methods>;
-    @androidx.annotation.Keep <fields>;
-    @androidx.annotation.Keep <init>(...);
-}
 
-# ═══════════════════════════════════════════════════════════════
-# 6. AndroidX / Material
-# ═══════════════════════════════════════════════════════════════
--keep class androidx.core.app.** { *; }
--keep class androidx.fragment.app.** { *; }
--keep class androidx.recyclerview.widget.** { *; }
--keep class com.google.android.material.** { *; }
--keep class androidx.preference.** { *; }
--dontwarn androidx.**
--dontwarn com.google.android.material.**
-
-# ═══════════════════════════════════════════════════════════════
-# 7. ZXing (QR kod)
-# ═══════════════════════════════════════════════════════════════
--keep class com.journeyapps.barcodescanner.** { *; }
--keep class com.google.zxing.** { *; }
--dontwarn com.google.zxing.**
--dontwarn com.journeyapps.barcodescanner.**
-
-# ═══════════════════════════════════════════════════════════════
-# 8. Release'da Log.* olib tashlash
-# ═══════════════════════════════════════════════════════════════
+# 4. Release'da Log.v/d/i va Kotlin parametr-tekshiruvlarini olib tashlash (kichikroq, tezroq kod).
+#    Diqqat: `!!` ishlatadigan Intrinsics.checkNotNull(Object) ATAYLAB tegilmaydi.
 -assumenosideeffects class android.util.Log {
     public static *** v(...);
     public static *** d(...);
     public static *** i(...);
 }
+-assumenosideeffects class kotlin.jvm.internal.Intrinsics {
+    public static void checkNotNullParameter(java.lang.Object, java.lang.String);
+    public static void checkParameterIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkNotNullExpressionValue(java.lang.Object, java.lang.String);
+    public static void checkExpressionValueIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkReturnedValueIsNotNull(java.lang.Object, java.lang.String);
+    public static void checkFieldIsNotNull(java.lang.Object, java.lang.String);
+}
 
-# BuildConfig'ni saqlash
--keep class com.nurvpn.app.BuildConfig { *; }
-
-# ═══════════════════════════════════════════════════════════════
-# 9. Ogohlantirishlarni o'chirish
-# ═══════════════════════════════════════════════════════════════
+# 5. Ogohlantirishlar (hajmga ta'sir qilmaydi; kutubxonalarning ixtiyoriy bog'liqliklari uchun)
+-dontwarn kotlin.**
+-dontwarn kotlinx.**
+-dontwarn androidx.**
+-dontwarn com.google.android.material.**
+-dontwarn com.google.zxing.**
+-dontwarn com.journeyapps.barcodescanner.**
 -dontwarn org.conscrypt.**
 -dontwarn org.bouncycastle.**
 -dontwarn org.openjsse.**

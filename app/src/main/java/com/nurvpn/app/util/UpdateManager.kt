@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.os.Environment
 import android.provider.Settings
 import android.widget.Toast
 import androidx.core.content.FileProvider
@@ -19,8 +18,16 @@ import java.net.URL
 
 object UpdateManager {
     private const val GITHUB_API = "https://api.github.com/repos/javoxir5543/NurVPN/releases/latest"
+    private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L   // NV-BATT-03
 
     fun checkForUpdates(activity: Activity) {
+        // NV-BATT-03: har ochilishda GitHub API'ga so'rov yubormaymiz - 6 soatda bir marta.
+        try {
+            val last = activity.getSharedPreferences("main", Context.MODE_PRIVATE)
+                .getLong("upd_last_check_ms", 0L)
+            val age = System.currentTimeMillis() - last
+            if (age in 0L until UPDATE_CHECK_INTERVAL_MS) return
+        } catch (_: Throwable) { }
         Thread {
             try {
                 val conn = URL(GITHUB_API).openConnection() as HttpURLConnection
@@ -29,6 +36,10 @@ object UpdateManager {
                 conn.readTimeout = 10000
                 
                 if (conn.responseCode == 200) {
+                    try {   // NV-BATT-03: vaqt FAQAT muvaffaqiyatli javobdan keyin yoziladi
+                        activity.getSharedPreferences("main", Context.MODE_PRIVATE).edit()
+                            .putLong("upd_last_check_ms", System.currentTimeMillis()).apply()
+                    } catch (_: Throwable) { }
                     val response = conn.inputStream.bufferedReader().use { it.readText() }
                     val json = JSONObject(response)
                     val latestVersion = json.getString("tag_name").replace("v", "").trim()
@@ -142,29 +153,28 @@ object UpdateManager {
                         "eski APK tozalash xatosi: ${t.message}")
                 }
 
-                val input = conn.inputStream
-                val output = FileOutputStream(apkFile)
-                val data = ByteArray(4096)
-                var total: Long = 0
-                var count: Int
-
-                while (input.read(data).also { count = it } != -1) {
-                    total += count
-                    if (fileLength > 0) {
-                        val progress = (total * 100 / fileLength).toInt()
-                        activity.runOnUiThread {
-                            // ★ FIX_V1122_AUDIT: yaroqli Activity'da yangilaymiz.
-                            if (!activity.isFinishing && !activity.isDestroyed) {
-                                progressDialog.progress = progress
+                // NV-LEAK-09: oqimlar xato bo'lsa ham YOPILADI (use) - fayl deskriptori / socket oqib ketmasin
+                conn.inputStream.use { input ->
+                    FileOutputStream(apkFile).use { output ->
+                        val data = ByteArray(4096)
+                        var total: Long = 0
+                        var count: Int
+                        while (input.read(data).also { count = it } != -1) {
+                            total += count
+                            if (fileLength > 0) {
+                                val progress = (total * 100 / fileLength).toInt()
+                                activity.runOnUiThread {
+                                    if (!activity.isFinishing && !activity.isDestroyed) {
+                                        progressDialog.progress = progress
+                                    }
+                                }
                             }
+                            output.write(data, 0, count)
                         }
+                        output.flush()
                     }
-                    output.write(data, 0, count)
                 }
-
-                output.flush()
-                output.close()
-                input.close()
+                try { conn.disconnect() } catch (_: Throwable) { }
 
                 activity.runOnUiThread {
                     // ★ FIX_V1122_AUDIT: Activity yaroqli bo'lsa ishlaymiz.

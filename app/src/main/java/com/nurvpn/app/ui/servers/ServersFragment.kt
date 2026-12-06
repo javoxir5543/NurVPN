@@ -11,10 +11,8 @@ import android.util.Log
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -31,8 +29,6 @@ import com.nurvpn.app.core.AWGEditorBus
 import com.nurvpn.app.core.Protocol
 import com.nurvpn.app.core.ServerItem
 import com.nurvpn.app.core.Subscription
-import com.nurvpn.app.core.TunnelState
-import com.nurvpn.app.config.BuiltinAwgConfigs
 import com.nurvpn.app.util.HwidHelper
 import com.nurvpn.app.parser.AWGParser
 import com.nurvpn.app.parser.ServerLinkParser
@@ -41,16 +37,12 @@ import com.nurvpn.app.parser.decodeBase64Safely
 import com.nurvpn.app.parser.SubscriptionLinkExtractor
 import com.nurvpn.app.storage.AWGStore
 import com.nurvpn.app.storage.AwgSortStore
-import com.nurvpn.app.storage.OpenSourceCatalog
-import com.nurvpn.app.storage.OpenSourceStore
 import com.nurvpn.app.storage.ManualSortStore
 import com.nurvpn.app.storage.ServerStore
 import com.nurvpn.app.storage.SubscriptionStore
 import com.nurvpn.app.ui.MainActivity
 import com.nurvpn.app.ui.awg.AWGEditorActivity
-import com.nurvpn.app.ui.qr.QrScanActivity
 import com.nurvpn.app.ui.qr.QrShowDialog
-import com.nurvpn.app.util.CountryLookup
 import com.nurvpn.app.util.MaskHelper
 import com.nurvpn.app.util.PingTester
 import java.util.Locale
@@ -550,111 +542,6 @@ class ServersFragment : Fragment() {
             .show()
     }
 
-    /** sing-box "endpoints" array → WireGuard .conf larni import qiladi. */
-    private fun importWireGuardEndpoints(json: String, fileName: String) {
-        val a = activity as? MainActivity ?: return
-        Thread {
-            var added = 0
-            try {
-                val root = org.json.JSONObject(json)
-                val endpoints = root.optJSONArray("endpoints") ?: return@Thread
-                android.util.Log.i("NurVPN-JSON",
-                    "WireGuard endpoints: ${endpoints.length()} ta")
-                for (i in 0 until endpoints.length()) {
-                    val ep = endpoints.getJSONObject(i)
-                    val type = ep.optString("type", "")
-                    if (type != "wireguard") {
-                        android.util.Log.w("NurVPN-JSON",
-                            "endpoints[$i]: type=$type, skip")
-                        continue
-                    }
-                    val conf = buildWireGuardConf(ep) ?: continue
-                    val r = AWGParser.parse(conf)
-                    if (!r.ok) {
-                        android.util.Log.w("NurVPN-JSON",
-                            "endpoints[$i]: AWGParser xato: ${r.error}")
-                        continue
-                    }
-                    val cfg = AWGConfig(conf)
-                    cfg.endpoint = r.endpoint
-                    cfg.address = r.address
-                    cfg.name = ep.optString("tag", "WG ${i + 1}")
-                    activity?.runOnUiThread {
-                        a.awgConfigs.add(cfg)
-                    }
-                    added++
-                }
-            } catch (t: Throwable) {
-                android.util.Log.e("NurVPN-JSON", "WG parse xato", t)
-            }
-            val finalAdded = added
-            activity?.runOnUiThread {
-                if (finalAdded == 0) {
-                    Toast.makeText(context, getString(R.string.toast_wg_not_found),
-                        Toast.LENGTH_LONG).show()
-                    return@runOnUiThread
-                }
-                AWGStore.save(a, a.awgConfigs)
-                ad?.notifyDataChanged()
-                Toast.makeText(context,
-                    "$finalAdded WireGuard qo\'shildi",
-                    Toast.LENGTH_SHORT).show()
-            }
-        }.start()
-    }
-
-    /** sing-box endpoint JSON → WireGuard .conf matni. */
-    private fun buildWireGuardConf(ep: org.json.JSONObject): String? {
-        val privateKey = ep.optString("private_key", "")
-        if (privateKey.isEmpty()) return null
-        val peers = ep.optJSONArray("peers") ?: return null
-        if (peers.length() == 0) return null
-        val peer = peers.getJSONObject(0)
-
-        val sb = StringBuilder()
-        sb.appendLine("[Interface]")
-        sb.appendLine("PrivateKey = $privateKey")
-        val addrArr = ep.optJSONArray("address")
-        if (addrArr != null && addrArr.length() > 0) {
-            val list = (0 until addrArr.length()).map { addrArr.getString(it) }
-            sb.appendLine("Address = ${list.joinToString(", ")}")
-        }
-        val mtu = ep.optInt("mtu", 0)
-        if (mtu > 0) sb.appendLine("MTU = $mtu")
-        val dnsArr = ep.optJSONArray("dns")
-        if (dnsArr != null && dnsArr.length() > 0) {
-            val list = (0 until dnsArr.length()).map { dnsArr.getString(it) }
-            sb.appendLine("DNS = ${list.joinToString(", ")}")
-        }
-        sb.appendLine()
-        sb.appendLine("[Peer]")
-        sb.appendLine("PublicKey = ${peer.optString("public_key")}")
-        val paddr = peer.optString("address", "")
-        val pport = peer.optInt("port", 51820)
-        if (paddr.isEmpty()) return null
-        sb.appendLine("Endpoint = $paddr:$pport")
-        val allowed = peer.optJSONArray("allowed_ips")
-        if (allowed != null && allowed.length() > 0) {
-            val list = (0 until allowed.length()).map { allowed.getString(it) }
-            sb.appendLine("AllowedIPs = ${list.joinToString(", ")}")
-        } else {
-            sb.appendLine("AllowedIPs = 0.0.0.0/0, ::/0")
-        }
-        // Reserved (base64 → [1, 2, 3])
-        val reserved = peer.optString("reserved", "")
-        if (reserved.isNotEmpty()) {
-            try {
-                val bytes = android.util.Base64.decode(
-                    reserved, android.util.Base64.DEFAULT)
-                val nums = bytes.joinToString(",", "[", "]") {
-                    (it.toInt() and 0xFF).toString()
-                }
-                sb.appendLine("Reserved = $nums")
-            } catch (_: Throwable) {}
-        }
-        return sb.toString()
-    }
-
     private fun importJsonFile(text: String, fileName: String) {
         val a = activity as? MainActivity ?: return
         val trimmed = text.trim()
@@ -1151,7 +1038,7 @@ class ServersFragment : Fragment() {
 
     private fun loadSub(url: String, subName: String?, wasEncrypted: Boolean = false) {
         Toast.makeText(context, R.string.toast_loading, Toast.LENGTH_SHORT).show()
-        Thread {
+        Thread { try {
             android.util.Log.i("NurVPN-DBG", "loadSub: URL=$url")
             val body = fetchSub(url)
             android.util.Log.i("NurVPN-DBG", "loadSub: body uzunligi=${body.length}")
@@ -1232,10 +1119,27 @@ class ServersFragment : Fragment() {
                 SubscriptionStore.save(a, a.subscriptions)
                 ServerStore.save(a, a.servers)
                 ad?.notifyDataChanged()
+                // NV-SUB-01: bu yo'l `subscription-userinfo` ni O'QIMAYDI - trafik / muddat eskirib qolardi.
+                // Header'larni alohida (tanasiz) so'rov bilan yangilaymiz.
+                val limCtx = a.applicationContext
+                Thread { try {
+                    if (com.nurvpn.app.core.SubLimit.refreshInfo(limCtx, currentSub)) {
+                        activity?.runOnUiThread {
+                            SubscriptionStore.save(a, a.subscriptions)
+                            ad?.notifyDataChanged()
+                        }
+                    }
+                } catch (t: Throwable) {
+                    android.util.Log.e("NurVPN-THREAD", "Thread xatosi: ${t.message}", t)
+                }
+                }.apply { name = "NurVPN-subinfo"; isDaemon = true }.start()
                 Toast.makeText(context,
                     "${currentSub.name}: $added ta yuklandi",
                     Toast.LENGTH_SHORT).show()
             }
+        } catch (t: Throwable) {
+            android.util.Log.e("NurVPN-THREAD", "loadSub xatosi: ${t.message}", t); activity?.runOnUiThread { activity?.let { act -> Toast.makeText(act, act.getString(R.string.toast_error_prefix, t.message ?: t.javaClass.simpleName), Toast.LENGTH_LONG).show() } }
+        }
         }.start()
     }
 
@@ -1784,21 +1688,6 @@ class ServersFragment : Fragment() {
             return false
         }
 
-        /** ★ FIX131-FRIZ: faqat shu AWG configning qatorini yangilaydi. */
-        fun notifyAwgPingChanged(cfg: AWGConfig): Boolean {
-            for (i in rows.indices) {
-                val r = rows[i]
-                if (r is Row.Item) {
-                    val d = r.data
-                    if (d is AWGConfig && d === cfg) {
-                        notifyItemChanged(i)
-                        return true
-                    }
-                }
-            }
-            return false
-        }
-
         override fun getItemViewType(position: Int): Int =
             if (rows[position] is Row.Header) TYPE_HEADER else TYPE_ITEM
 
@@ -2115,7 +2004,7 @@ class ServersFragment : Fragment() {
             android.util.Log.i("NurVPN-PING",
                 "AWG ping: ${a.awgConfigs.size} config")
             Thread {
-                val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+                val pool = java.util.concurrent.ThreadPoolExecutor(4, 4, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
                 val latch = java.util.concurrent.CountDownLatch(a.awgConfigs.size)
                 for (cfg in a.awgConfigs) {
                     pool.execute {
@@ -2320,14 +2209,16 @@ class ServersFragment : Fragment() {
                     if (sub != null) {
                         val extra = mutableListOf<String>()
                         if (sub.expireAt > 0) {
-                            val days = ((sub.expireAt - System.currentTimeMillis()) / 86400_000L).toInt()
+                            val days = sub.daysLeft()   // NV-SUB-01: tugagan bo'lsa -1 (kasr kun xatosi tuzatildi)
                             if (days < 0) extra.add("\uD83D\uDCC5 \u26D4")
                             else extra.add("\uD83D\uDCC5 ${days}d")
                         }
                         if (sub.trafficTotal > 0) {
                             val leftBytes = (sub.trafficTotal - sub.trafficUsed).coerceAtLeast(0L)
                             val leftG = leftBytes / 1024.0 / 1024 / 1024
-                            extra.add(String.format(java.util.Locale.US, "\u2705 %.1fG", leftG))
+                            // NV-SUB-01: trafik tugagan bo'lsa yashil belgi o'rniga to'xtash belgisi
+                            if (leftBytes <= 0L) extra.add("\u26D4 0G")
+                            else extra.add(String.format(java.util.Locale.US, "\u2705 %.1fG", leftG))
                         }
                         if (extra.isNotEmpty()) infoText += "  " + extra.joinToString("  ")
                     }
@@ -2436,30 +2327,6 @@ class ServersFragment : Fragment() {
                         ServerStore.save(a, a.servers)
                         a.subscriptions.remove(sub)
                         SubscriptionStore.save(a, a.subscriptions)
-                    }
-                    rebuildAndNotify()
-                    frag.refresh()
-                    Toast.makeText(c, R.string.toast_deleted, Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton(R.string.dialog_no, null)
-                .show()
-        }
-
-        private fun confirmDeleteAllManual() {
-            val c = frag.context ?: return
-            val manual = act?.servers?.filter { it.subId == null } ?: return
-            if (manual.isEmpty()) {
-                Toast.makeText(c, R.string.toast_no_manual_servers,
-                    Toast.LENGTH_SHORT).show()
-                return
-            }
-            AlertDialog.Builder(c)
-                .setTitle(R.string.dialog_manual_delete)
-                .setMessage(getString(R.string.dialog_manual_delete_msg, manual.size))
-                .setPositiveButton(R.string.dialog_delete_yes) { _, _ ->
-                    act?.let { a ->
-                        a.servers.removeAll { it.subId == null }
-                        ServerStore.save(a, a.servers)
                     }
                     rebuildAndNotify()
                     frag.refresh()
@@ -2925,59 +2792,6 @@ class ServersFragment : Fragment() {
                 "importJsonSubscription xato: ${t.message}")
         }
         return added
-    }
-
-    /** JSON outbound → proxy link. */
-    /**
-     * Xray JSON dagi wireguard outbound'ni .conf matniga aylantiradi.
-     * Maydonlar: secretKey, publicKey, endpoint (host:port), allowedIPs.
-     */
-    private fun buildWireGuardConfFromJson(ob: org.json.JSONObject): String? {
-        return try {
-            val settings = ob.optJSONObject("settings") ?: return null
-            val secretKey = settings.optString("secretKey", "")
-            if (secretKey.isBlank()) return null
-
-            val peers = settings.optJSONArray("peers") ?: return null
-            if (peers.length() == 0) return null
-            val peer = peers.optJSONObject(0) ?: return null
-
-            val publicKey = peer.optString("publicKey", "")
-            val endpoint = peer.optString("endpoint", "")
-            if (publicKey.isBlank() || endpoint.isBlank()) return null
-
-            val mtu = settings.optInt("mtu", 1360)
-            val addressArr = settings.optJSONArray("address")
-            val addresses = mutableListOf<String>()
-            if (addressArr != null) {
-                for (j in 0 until addressArr.length()) {
-                    addresses.add(addressArr.optString(j))
-                }
-            }
-            if (addresses.isEmpty()) addresses.add("172.16.0.2/32")
-
-            val allowedIpsArr = peer.optJSONArray("allowedIPs")
-            val allowedIps = if (allowedIpsArr != null && allowedIpsArr.length() > 0) {
-                (0 until allowedIpsArr.length()).map { allowedIpsArr.optString(it) }
-                    .joinToString(", ")
-            } else "0.0.0.0/0, ::/0"
-
-            buildString {
-                appendLine("[Interface]")
-                appendLine("PrivateKey = $secretKey")
-                appendLine("Address = " + addresses.joinToString(", "))
-                appendLine("MTU = $mtu")
-                appendLine()
-                appendLine("[Peer]")
-                appendLine("PublicKey = $publicKey")
-                appendLine("Endpoint = $endpoint")
-                appendLine("AllowedIPs = $allowedIps")
-            }
-        } catch (t: Throwable) {
-            android.util.Log.w("NurVPN-DBG",
-                "buildWireGuardConfFromJson xato: " + t.message)
-            null
-        }
     }
 
     private fun buildLinkFromJsonOutbound(

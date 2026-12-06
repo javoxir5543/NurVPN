@@ -2,45 +2,25 @@ package com.nurvpn.app.ui.home
 import com.nurvpn.app.R
 
 import com.nurvpn.app.core.TunnelState
-import com.nurvpn.app.util.CountryLookup
 import com.nurvpn.app.util.HwidHelper
 import com.nurvpn.app.util.MaskHelper
 import com.nurvpn.app.util.BiometricAuthHelper
-import com.nurvpn.app.util.ThemeHelper
-import com.nurvpn.app.util.ClashApiConfig
 import com.nurvpn.app.util.PingTester
-import com.nurvpn.app.util.DNSLeakProtection
-import com.nurvpn.app.util.IPv6Blocker
-import com.nurvpn.app.util.LeakResult
-import com.nurvpn.app.util.LeakTester
 import com.nurvpn.app.core.Protocol
 import com.nurvpn.app.core.AWGConfig
 import com.nurvpn.app.core.AWGEditorBus
 import com.nurvpn.app.storage.AWGStore
-import com.nurvpn.app.util.AWGEditor
 import com.nurvpn.app.parser.AWGParser
 import com.nurvpn.app.core.ServerItem
-import com.nurvpn.app.core.ServerMetrics
-import com.nurvpn.app.ai.SmartScoreEngine
 import com.nurvpn.app.ai.AIInsights
 import com.nurvpn.app.ai.AIServerSelector
 import com.nurvpn.app.storage.ManualSortStore
-import com.nurvpn.app.storage.MetricsStore
-import com.nurvpn.app.core.AppInfo
-import com.nurvpn.app.storage.AppListLoader
 import com.nurvpn.app.storage.AwgSortStore
-import com.nurvpn.app.storage.SplitTunnelStore
 import com.nurvpn.app.ui.qr.QrScanActivity
 import com.nurvpn.app.ui.qr.QrShowDialog
 import com.nurvpn.app.ui.MainActivity
-import com.nurvpn.app.ui.split.SplitAppsActivity
 import com.nurvpn.app.ui.awg.AWGEditorActivity
 import com.nurvpn.app.ui.widget.SpeedWaveView
-import com.nurvpn.app.ui.widget.AICardView
-import com.nurvpn.app.config.BuiltinAwgConfigs
-import com.nurvpn.app.config.SingBoxConfig
-import com.nurvpn.app.storage.OpenSourceCatalog
-import com.nurvpn.app.storage.OpenSourceSubscription
 import com.nurvpn.app.storage.OpenSourceStore
 import com.nurvpn.app.parser.SubscriptionLinkExtractor
 import com.nurvpn.app.parser.ServerLinkParser
@@ -56,36 +36,23 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.text.Editable
-import android.text.TextWatcher
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.annotation.NonNull
 import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.app.AppCompatDelegate
-import androidx.core.os.LocaleListCompat
 import androidx.fragment.app.Fragment
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import com.google.android.material.floatingactionbutton.FloatingActionButton
-import com.google.android.material.materialswitch.MaterialSwitch
 import java.io.BufferedReader
-import java.io.File
-import java.io.FileWriter
 import java.io.InputStreamReader
 import java.util.ArrayList
 import java.util.Collections
-import java.util.HashSet
 import java.util.Locale
 
     data class UserInfo(
@@ -321,33 +288,6 @@ class HomeFragment : Fragment() {
     //  kartaning ochilishini KO'RADI, friz sezmaydi.
     //
     //  ═══════════════════════════════════════════════════════════════════
-
-    /** ★ FIX138b-ROWCHUNK: qatorlarni kadrlar orasida qo'shadi. */
-    private fun addRowsChunked(
-        body: LinearLayout,
-        list: List<ServerItem>,
-        a: MainActivity,
-        startIndex: Int = 0
-    ) {
-        if (!isAdded) return
-        val end = (startIndex + ROW_CHUNK).coerceAtMost(list.size)
-        for (i in startIndex until end) {
-            body.addView(makeServerRow(list[i], a))
-        }
-        if (end < list.size) {
-            // ★ FIX138b: 8ms kechikish — UI thread kadr chizishga ulguradi
-            body.postDelayed({
-                if (!isAdded) return@postDelayed
-                if (body.parent == null) return@postDelayed   // karta yopilgan
-                addRowsChunked(body, list, a, end)
-            }, 8)
-        } else {
-            // ★ FIX139-ROWCACHE: to'liq to'ldirilganini belgilaymiz
-            body.getChildAt(0)?.tag = "rows"
-            android.util.Log.i("NurVPN-PERF",
-                "addRowsChunked: ${list.size} qator TAYYOR")
-        }
-    }
 
     /**
      * ★ FIX136-HOMEPING: bitta serverning ping matnini yangilaydi.
@@ -685,15 +625,6 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         if (awgExpanded) rebuildAwgList()
     }
 
-    /** Barcha subscription'larni qayta yuklash. */
-    /** FIX: Bitta obunani yangilash (MainActivity navbati uchun public). */
-    fun refreshOneSub(subId: String) {
-        val a = activity as? MainActivity ?: return
-        val sub = a.subscriptions.find { it.id == subId } ?: return
-        android.util.Log.i("NurVPN-REFRESH", "refreshOneSub: ${sub.name}")
-        loadSubscription(sub.url, sub.name)
-    }
-
     fun refreshSubscriptions() {
         val a = activity as? MainActivity ?: return
         if (a.subscriptions.isEmpty()) return
@@ -947,16 +878,6 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         android.util.Log.i("NurVPN-PERF",
             "toggleHomeCard($subId): ${ms}ms, exp=${subId in homeExpandedSubs}, " +
                 "items=${adapter.itemCount}, pos=$pos")
-    }
-
-    // ═══════════════════════════════════════════════════════════════════
-    //  ★ FIX140-HOMERV: SERVER QATORI UCHUN UZOQ BOSISH MENYUSI
-    // ═══════════════════════════════════════════════════════════════════
-    // ★ FIX140-HOMERV: uzun bosish menyusi — mavjud `showHomeMenu` ni
-    // ishlatamiz (u allaqachon barcha amallarni qo'llab-quvvatlaydi).
-    private fun showHomeServerMenu(si: ServerItem) {
-        val a = activity as? MainActivity ?: return
-        showHomeMenu(si, a)
     }
 
     /** ★ FIX140-HOMERV: sevimlilar kartasi uchun ping. */
@@ -1350,6 +1271,10 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                     R.string.sub_bytes_used,
                     bytesShort(sub.trafficUsed),
                     bytesShort(sub.trafficTotal))
+                // NV-SUB-01: trafik tugagan bo'lsa aniq yozuv
+                if (sub.trafficUsed >= sub.trafficTotal) {
+                    trafficTv.text = trafficTv.text.toString() + "  " + getString(R.string.nv_limit_traffic_short)
+                }
             }
 
             // Ko'rinish: kun YOKI trafik bo'lsa qator ko'rinadi
@@ -1565,83 +1490,6 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         fun bind(text: String) {
             itemView.findViewById<TextView>(R.id.hint_text).text = text
         }
-    }
-
-    private fun makeServerRow(si: ServerItem, a: MainActivity): View {
-        // ★ FIX133-HOMEFRIZ: nechta View yaratilganini hisoblaymiz
-        rowCreateCount++
-        // ★ FIX138-LIGHTROW: yengil layout — ripple va CheckBox yo'q
-        val row = LayoutInflater.from(requireContext())
-            .inflate(R.layout.item_server_row_light, null, false)
-        row.findViewById<TextView>(R.id.row_flag).text = si.flag()
-        row.findViewById<TextView>(R.id.row_name).text = si.displayName()
-        row.findViewById<TextView>(R.id.row_host).text = si.host ?: ""
-        val proto = row.findViewById<TextView>(R.id.row_proto)
-        proto.text = fullProtocolLabel(si)
-        proto.backgroundTintList = android.content.res.ColorStateList
-            .valueOf(protocolColor(si.protocol))
-        val pingView = row.findViewById<TextView>(R.id.row_ping)
-        pingView.text = pingLabel(si)
-        pingView.setTextColor(pingColor(si))
-        // ★ FIX136-HOMEPING: ping kelganda faqat shu TextView yangilanadi
-        pingViews[si.link] = pingView
-
-        // ⭐ Yulduzcha
-        val favView = row.findViewById<android.widget.ImageView>(R.id.row_fav)
-        favView?.setImageResource(
-            if (si.favorite) android.R.drawable.btn_star_big_on
-            else android.R.drawable.btn_star_big_off
-        )
-        favView?.setOnClickListener {
-            si.favorite = !si.favorite
-            val act = activity as? MainActivity
-            act?.let { ServerStore.save(it, it.servers) }
-            favView.setImageResource(
-                if (si.favorite) android.R.drawable.btn_star_big_on
-                else android.R.drawable.btn_star_big_off
-            )
-            Toast.makeText(context,
-                if (si.favorite) getString(R.string.toast_added_fav)
-                else getString(R.string.toast_removed_fav),
-                Toast.LENGTH_SHORT).show()
-            // Sevimlilar kartasini yangilaymiz
-            rebuildServerCards()
-        }
-
-        // ═══ Tanlash rejimi ═══
-        // ★ FIX138-LIGHTROW: endi `CheckBox` emas, oddiy `View`.
-        // Tanlash holati fon rangi va ko'rinish bilan belgilanadi.
-        val check = row.findViewById<View>(R.id.select_check)
-        if (homeSelectMode) {
-            check?.visibility = View.VISIBLE
-            // Tanlangan bo'lsa — to'liq ko'rinadi, aks holda xira
-            check?.alpha = if (homeSelectedLinks.contains(si.link)) 1f else 0.25f
-            check?.isClickable = false
-            check?.setOnClickListener {
-                toggleHomeSelect(si)
-            }
-            // Butun qatorni bosib tanlash mumkin
-            row.setOnClickListener { toggleHomeSelect(si) }
-        } else {
-            check?.visibility = View.GONE
-            check?.isClickable = false
-            check?.setOnClickListener(null)
-        }
-
-        row.setOnClickListener {
-            if (homeSelectMode) {
-                toggleHomeSelect(si)
-                return@setOnClickListener
-            }
-            a.selectServer(si)
-            Toast.makeText(context, si.displayName(), Toast.LENGTH_SHORT).show()
-            refresh()
-        }
-        row.setOnLongClickListener {
-            if (!homeSelectMode) showHomeMenu(si, a)
-            true
-        }
-        return row
     }
 
     /** Home'dagi server uchun long-press menyu. */
@@ -1959,7 +1807,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             Toast.LENGTH_SHORT).show()
         Thread {
             // Parallel ping (4 thread)
-            val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+            val pool = java.util.concurrent.ThreadPoolExecutor(4, 4, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
             val latch = java.util.concurrent.CountDownLatch(a.awgConfigs.size)
             for (cfg in a.awgConfigs) {
                 pool.execute {
@@ -2375,59 +2223,6 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         }
     }
 
-    /** JSON array yoki object → ServerItem ro'yxati. */
-    /** JSON array yoki object → ServerItem ro'yxati (subId bilan). */
-    /**
-     * Xray JSON dagi wireguard outbound'ni .conf matniga aylantiradi.
-     */
-    private fun buildWireGuardConfFromJson(ob: org.json.JSONObject): String? {
-        return try {
-            val settings = ob.optJSONObject("settings") ?: return null
-            val secretKey = settings.optString("secretKey", "")
-            if (secretKey.isBlank()) return null
-
-            val peers = settings.optJSONArray("peers") ?: return null
-            if (peers.length() == 0) return null
-            val peer = peers.optJSONObject(0) ?: return null
-
-            val publicKey = peer.optString("publicKey", "")
-            val endpoint = peer.optString("endpoint", "")
-            if (publicKey.isBlank() || endpoint.isBlank()) return null
-
-            val mtu = settings.optInt("mtu", 1360)
-            val addressArr = settings.optJSONArray("address")
-            val addresses = mutableListOf<String>()
-            if (addressArr != null) {
-                for (j in 0 until addressArr.length()) {
-                    addresses.add(addressArr.optString(j))
-                }
-            }
-            if (addresses.isEmpty()) addresses.add("172.16.0.2/32")
-
-            val allowedIpsArr = peer.optJSONArray("allowedIPs")
-            val allowedIps = if (allowedIpsArr != null && allowedIpsArr.length() > 0) {
-                (0 until allowedIpsArr.length()).map { allowedIpsArr.optString(it) }
-                    .joinToString(", ")
-            } else "0.0.0.0/0, ::/0"
-
-            buildString {
-                appendLine("[Interface]")
-                appendLine("PrivateKey = $secretKey")
-                appendLine("Address = " + addresses.joinToString(", "))
-                appendLine("MTU = $mtu")
-                appendLine()
-                appendLine("[Peer]")
-                appendLine("PublicKey = $publicKey")
-                appendLine("Endpoint = $endpoint")
-                appendLine("AllowedIPs = $allowedIps")
-            }
-        } catch (t: Throwable) {
-            android.util.Log.w("NurVPN-DBG",
-                "buildWireGuardConfFromJson xato: " + t.message)
-            null
-        }
-    }
-
     private fun parseJsonConfigsWithSub(json: String, subId: String): List<ServerItem> {
         val out = ArrayList<ServerItem>()
         try {
@@ -2457,338 +2252,6 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             android.util.Log.e("NurVPN-DBG", "parseJsonConfigsWithSub xato", t)
         }
         return out
-    }
-
-    private fun parseJsonConfigs(json: String): List<ServerItem> {
-        val out = ArrayList<ServerItem>()
-        try {
-            val trimmed = json.trim()
-            if (trimmed.startsWith("[")) {
-                val arr = org.json.JSONArray(trimmed)
-                for (i in 0 until arr.length()) {
-                    val obj = arr.getJSONObject(i)
-                    val si = ServerLinkParser.parse(obj.toString(), null)
-                    if (si != null) {
-                        out.add(si)
-                        android.util.Log.i("NurVPN-DBG",
-                            "JSON[$i]: ${si.displayName()} (${si.host}:${si.port})")
-                    } else {
-                        android.util.Log.w("NurVPN-DBG", "JSON[$i]: parse null")
-                    }
-                }
-            } else {
-                val si = ServerLinkParser.parse(trimmed, null)
-                if (si != null) out.add(si)
-            }
-        } catch (t: Throwable) {
-            android.util.Log.e("NurVPN-DBG", "parseJsonConfigs xato", t)
-        }
-        return out
-    }
-
-    // ═══════════════════════════════════════════════════════════════════
-    //  ★ FIX135-HOMEEXPAND: bitta kartaning `body` qismini to'ldiradi.
-    //
-    //  `rebuildServerCards()` ning butun konteynerni qayta qurish
-    //  mantiqidan AJRATILGAN — faqat kerakli serverni qo'shadi.
-    //  Allaqachon to'ldirilgan bo'lsa (body.childCount > 0) — tegmiz.
-    // ═══════════════════════════════════════════════════════════════════
-    private fun fillBodyIfNeeded(subId: String, body: LinearLayout) {
-        val a = activity as? MainActivity ?: run {
-            android.util.Log.w("NurVPN-PERF",
-                "fillBodyIfNeeded($subId): activity YO'Q")
-            return
-        }
-        // ═══════════════════════════════════════════════════════════════
-        //  ★ FIX139-ROWCACHE: View'lar `body` ICHIDA QOLADI
-        //
-        //  Avval `body.removeAllViews()` chaqirilardi — natijada har
-        //  ochishda 200 ta `inflate()` qaytadan bajarilardi (2 sekund).
-        //
-        //  Endi: agar `body` allaqachon to'ldirilgan bo'lsa (Viz
-        //  bolalar mavjud), shunchaki KO'RSATAMIZ — hech narsa
-        //  yaratilmaydi (0ms).
-        // ═══════════════════════════════════════════════════════════════
-        if (body.childCount > 0 && body.getChildAt(0)?.tag == "rows") {
-            android.util.Log.i("NurVPN-PERF",
-                "fillBodyIfNeeded($subId): KESHDAN — ${body.childCount} qator, 0ms")
-            return
-        }
-        body.removeAllViews()
-        // ★ FIX137-ROWCHUNK: oldingi bo'lib qo'shish navbatini bekor
-        // qilamiz — aks holda yopilgan kartaga qatorlar qo'shilib qoladi.
-        body.removeCallbacks(null)
-        val t0 = System.currentTimeMillis()
-        try {
-            val raw = a.servers.filter { it.subId == subId }
-            android.util.Log.i("NurVPN-PERF",
-                "fillBodyIfNeeded($subId): topildi=${raw.size}, " +
-                    "jami_server=${a.servers.size}")
-            if (raw.isEmpty()) {
-                val tv = TextView(requireContext())
-                tv.text = getString(R.string.text_no_servers)
-                tv.setTextColor(androidx.core.content.ContextCompat
-                    .getColor(requireContext(), R.color.text_tertiary))
-                tv.textSize = 12f
-                tv.setPadding(0, 12, 0, 12)
-                body.addView(tv)
-                return
-            }
-            val sub = a.subscriptions.find { it.id == subId }
-            val list = sortServers(raw, sub?.sortMode ?: "default")
-            // ★ FIX137-ROWCHUNK: 30 tadan bo'lib qo'shamiz — karta
-            // darhol ochiladi, friz sezilmaydi.
-            addRowsChunked(body, list, a)
-            val ms = System.currentTimeMillis() - t0
-            android.util.Log.i("NurVPN-PERF",
-                "fillBodyIfNeeded($subId): birinchi ${minOf(ROW_CHUNK, list.size)}/" +
-                    "${list.size} tayyor, ${ms}ms")
-        } catch (t: Throwable) {
-            android.util.Log.e("NurVPN-DBG", "fillBodyIfNeeded xato", t)
-        }
-    }
-
-    private fun makeExpandableCard(icon: String, title: String, count: Int, subId: String? = null, sub: Subscription? = null): LinearLayout {
-        val ctx = requireContext()
-        val dp = resources.displayMetrics.density
-
-        val card = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            background = androidx.core.content.ContextCompat.getDrawable(
-                ctx, R.drawable.bg_card)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = (10 * dp).toInt() }
-        }
-
-        // Header
-        val header = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding((14*dp).toInt(), (14*dp).toInt(),
-                       (14*dp).toInt(), (14*dp).toInt())
-            isClickable = true
-            isFocusable = true
-        }
-
-        val iconBox = android.widget.FrameLayout(ctx).apply {
-            layoutParams = LinearLayout.LayoutParams((40*dp).toInt(), (40*dp).toInt())
-            background = androidx.core.content.ContextCompat.getDrawable(
-                ctx, R.drawable.bg_icon_box)
-        }
-        val iconTv = TextView(ctx).apply {
-            text = icon
-            textSize = 16f
-            layoutParams = android.widget.FrameLayout.LayoutParams(
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT,
-                android.widget.FrameLayout.LayoutParams.WRAP_CONTENT
-            ).apply { gravity = android.view.Gravity.CENTER }
-        }
-        iconBox.addView(iconTv)
-
-        val titles = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0,
-                LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = (12*dp).toInt()
-            }
-        }
-        val colorPrimary = androidx.core.content.ContextCompat
-            .getColor(ctx, R.color.text_primary)
-        val colorTertiary = androidx.core.content.ContextCompat
-            .getColor(ctx, R.color.text_tertiary)
-        val colorAccent = androidx.core.content.ContextCompat
-            .getColor(ctx, R.color.accent)
-
-        val titleTv = TextView(ctx).apply {
-            text = title
-            setTextColor(colorPrimary)
-            textSize = 15f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-        }
-        val countTv = TextView(ctx).apply {
-            text = ctx.getString(R.string.text_count_ta, count)
-            setTextColor(colorTertiary)
-            textSize = 12f
-        }
-        titles.addView(titleTv)
-        titles.addView(countTv)
-
-        // ═══ UserInfo (kun qoldi + GB) ═══
-        if (sub != null && (sub.expireAt > 0 || sub.trafficTotal > 0)) {
-            val infoTv = TextView(ctx).apply {
-                textSize = 11f
-                setTextColor(colorTertiary)
-                val parts = mutableListOf<String>()
-                if (sub.expireAt > 0) {
-                    val days = ((sub.expireAt - System.currentTimeMillis()) / 86400_000L).toInt()
-                    parts.add(ctx.getString(R.string.sub_days_left, days))
-                }
-                if (sub.trafficTotal > 0) {
-                    val usedG = sub.trafficUsed / 1024.0 / 1024 / 1024
-                    val totalG = sub.trafficTotal / 1024.0 / 1024 / 1024
-                    val leftG = (totalG - usedG).coerceAtLeast(0.0)
-                    parts.add(ctx.getString(R.string.sub_traffic_used,
-                        String.format(java.util.Locale.US, "%.2f", usedG),
-                        String.format(java.util.Locale.US, "%.2f", totalG)))
-                    parts.add(ctx.getString(R.string.sub_gb_left,
-                        String.format(java.util.Locale.US, "%.2f", leftG)))
-                }
-                text = parts.joinToString("  |  ")
-            }
-            titles.addView(infoTv)
-
-            // Progress bar (GB foiz)
-            if (sub.trafficTotal > 0) {
-                val pct = ((sub.trafficUsed * 100) / sub.trafficTotal).coerceIn(0, 100).toInt()
-                val pb = android.widget.ProgressBar(ctx, null,
-                    android.R.attr.progressBarStyleHorizontal).apply {
-                    max = 100
-                    progress = pct
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT, (4 * dp).toInt()
-                    ).apply { topMargin = (4 * dp).toInt() }
-                }
-                titles.addView(pb)
-            }
-        }
-
-        val arrow = TextView(ctx).apply {
-            text = "\u2B07"
-            setTextColor(colorAccent)
-            textSize = 14f
-        }
-
-        // ⚙️ sozlama tugmasi (faqat subId bo'lsa)
-        val settingsBtn = TextView(ctx).apply {
-            text = "\u2699"
-            setTextColor(colorAccent)
-            textSize = 16f
-            setPadding((6*dp).toInt(), (6*dp).toInt(), (6*dp).toInt(), (6*dp).toInt())
-            isClickable = true
-            isFocusable = true
-        }
-        settingsBtn.setOnClickListener {
-            if (subId == "awg_card") {
-                showAwgSettingsDialog()
-            } else if (subId != null) {
-                showSubSettingsDialog(subId, title)
-            }
-        }
-
-        // 📶 Ping tugmasi — faqat subscription uchun
-        val pingBtn = TextView(ctx).apply {
-            text = "\uD83D\uDCF6"
-            setTextColor(colorAccent)
-            textSize = 14f
-            setPadding((6*dp).toInt(), (6*dp).toInt(),
-                       (6*dp).toInt(), (6*dp).toInt())
-            isClickable = true
-            isFocusable = true
-        }
-        pingBtn.setOnClickListener {
-            if (subId == null || subId == "awg_card") return@setOnClickListener
-            it.isEnabled = false
-            it.postDelayed({ it.isEnabled = true; it.alpha = 1f }, 800)
-            it.alpha = 0.5f
-            pingSubscriptionHome(subId, title)
-        }
-
-        header.addView(iconBox)
-        header.addView(titles)
-        if (subId != null && subId != "awg_card") header.addView(pingBtn)
-        if (subId != null) header.addView(settingsBtn)
-        header.addView(arrow)
-
-        // Body — ochilgan holatni saqlash
-        val startExpanded = subId != null && subId in homeExpandedSubs
-        val body = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            visibility = if (startExpanded) android.view.View.VISIBLE
-                         else android.view.View.GONE
-            setPadding((14*dp).toInt(), 0, (14*dp).toInt(), (8*dp).toInt())
-        }
-        arrow.text = if (startExpanded) "\u2B06" else "\u2B07"
-
-        // Uzoq bosish — subscription menyusi
-        if (subId != null && subId != "awg_card" && subId != "fav_card") {
-            header.setOnLongClickListener {
-                showHomeSubMenu(subId, title)
-                true
-            }
-        }
-
-        header.setOnClickListener {
-            if (subId != null) {
-                val wasExpanded = subId in homeExpandedSubs
-                if (wasExpanded) {
-                    homeExpandedSubs.remove(subId)
-                } else {
-                    homeExpandedSubs.add(subId)
-                }
-                // ═══════════════════════════════════════════════════════
-                //  ★ FIX135-HOMEEXPAND: FAQAT O'SHA KARTANI YANGILASH
-                //
-                //  ═══ ILDIZ SABAB ═══
-                //
-                //  Avval karta bosilganda shunday edi:
-                //
-                //      ui.post { rebuildServerCards() }
-                //
-                //  `rebuildServerCards()` BUTUN konteynerni qayta quradi:
-                //
-                //      container.removeAllViews()          // hammasi o'chadi
-                //      for (si in list) {
-                //          body.addView(makeServerRow(si, a))  // 227 inflate!
-                //      }
-                //
-                //  Natijada bitta kartani ochish uchun BARCHA ochiq
-                //  kartalarning BARCHA qatorlari noldan yaratilardi —
-                //  yuzlab `inflate()` → KATTA FRIZ va LAG.
-                //
-                //  ═══ YECHIM ═══
-                //
-                //  Faqat shu kartaning `body` qismini to'ldiramiz. Boshqa
-                //  kartalar TEGILMAYDI — ular allaqachon chizilgan.
-                //
-                //  Yopilganda esa `body` shunchaki yashiriladi (View'lar
-                //  xotirada qoladi — qayta ochish bir zumda bo'ladi).
-                // ═══════════════════════════════════════════════════════
-                if (wasExpanded) {
-                    // YOPISH — View'larni o'chirmaymiz, yashiramiz
-                    body.visibility = android.view.View.GONE
-                    arrow.text = "\u2B07"
-                } else {
-                    // OCHISH — faqat shu karta to'ldiriladi
-                    fillBodyIfNeeded(subId, body)
-                    body.visibility = android.view.View.VISIBLE
-                    arrow.text = "\u2B06"
-                }
-                // ★ FIX135b: `lastRebuildHash` BEKOR QILINMAYDI!
-                //
-                // Avval bu yerda `lastRebuildHash = -1` bor edi. Natijada
-                // keyingi `rebuildServerCards()` keshni "eskirgan" deb
-                // hisoblab, BUTUN konteynerni qayta qurar va bizning
-                // nozik ishimizni bekor qilardi (friz + ikki marta ish).
-                //
-                // Endi `rebuildServerCards()` keshdan foydalanadi va
-                // faqat ma'lumot HAQIQATAN o'zgarganda qayta quradi.
-            } else {
-                // subId yo'q — faqat visibility
-                if (body.visibility == android.view.View.VISIBLE) {
-                    body.visibility = android.view.View.GONE
-                    arrow.text = "\u2B07"
-                } else {
-                    body.visibility = android.view.View.VISIBLE
-                    arrow.text = "\u2B06"
-                }
-            }
-        }
-
-        card.addView(header)
-        card.addView(body)
-        return card
     }
 
     private fun rebuildAwgList() {
@@ -3233,31 +2696,11 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 // upload=X; download=Y; total=Z; expire=T
                 val userInfo = conn.getHeaderField("subscription-userinfo")
                     ?: conn.getHeaderField("x-subscription-userinfo")
-                if (userInfo != null) {
-                    android.util.Log.i("NurVPN-DBG", "userinfo: $userInfo")
-                    try {
-                        var up = 0L; var down = 0L; var total = 0L; var exp = 0L
-                        for (part in userInfo.split(";")) {
-                            val kv = part.trim().split("=")
-                            if (kv.size != 2) continue
-                            val v = kv[1].trim().toLongOrNull() ?: 0L
-                            when (kv[0].trim().lowercase()) {
-                                "upload" -> up = v
-                                "download" -> down = v
-                                "total" -> total = v
-                                "expire" -> exp = v
-                            }
-                        }
-                        localUserInfo = UserInfo(
-                            trafficUsed = up + down,
-                            trafficTotal = total,
-                            expireAt = exp * 1000  // sekund → millisekund
-                        )
-                        android.util.Log.i("NurVPN-DBG",
-                            "userinfo parsed: used=${up+down}B, total=${total}B, expire=$exp")
-                    } catch (t: Throwable) {
-                        android.util.Log.w("NurVPN-DBG", "userinfo parse xato", t)
-                    }
+                // NV-SUB-01: SubLimit.parse - kasr / ilmiy yozuv, sekund yoki ms, vergul ajratgich.
+                // Header YO'Q yoki o'qib bo'lmasa localUserInfo = null -> saqlashda eski limit TOZALANADI.
+                if (userInfo != null) android.util.Log.i("NurVPN-DBG", "userinfo: $userInfo")
+                localUserInfo = com.nurvpn.app.core.SubLimit.parse(userInfo)?.let {
+                    UserInfo(trafficUsed = it.used, trafficTotal = it.total, expireAt = it.expireAtMs)
                 }
 
                 val br = BufferedReader(InputStreamReader(conn.inputStream))
@@ -3328,21 +2771,12 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                         if (subUpd != null) {
                             subUpd.lastUpdated = System.currentTimeMillis()
                             subUpd.serverCount = jsonServers.size
-                            localUserInfo?.let { info ->
-                                if (info.trafficTotal > 0) {
-                                    subUpd.trafficUsed = info.trafficUsed
-                                    subUpd.trafficTotal = info.trafficTotal
-                                }
-                                if (info.expireAt > 0) {
-                                    subUpd.expireAt = info.expireAt
-                                }
-                                android.util.Log.i("NurVPN-DBG",
-                                    "JSON userinfo saqlandi: total=${info.trafficTotal}, " +
-                                    "expire=${info.expireAt}, used=${info.trafficUsed}")
-                                // ★ FIX149-SUBINFO: header metama'lumotlari
-                                applySubHeaders(subUpd, headerUpdateInt, headerWebPage,
-                                    headerSupport, headerAnnounce)
-                            }
+                            // NV-SUB-01: header bo'lmasa ham eski limit qiymatlari TOZALANADI (stale qolmasin)
+                            com.nurvpn.app.core.SubLimit.set(subUpd, localUserInfo?.trafficUsed ?: 0L,
+                                localUserInfo?.trafficTotal ?: 0L, localUserInfo?.expireAt ?: 0L)
+                            // provayder metama'lumotlari (avval faqat userinfo bor bo'lsa saqlanardi)
+                            applySubHeaders(subUpd, headerUpdateInt, headerWebPage,
+                                headerSupport, headerAnnounce)
                             SubscriptionStore.save(a2, a2.subscriptions)
                         }
 
@@ -3391,11 +2825,30 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             }
             if (allPlaceholder) {
                 activity?.runOnUiThread {
-                    AlertDialog.Builder(c)
-                        .setTitle(R.string.sub_limit_title)
-                        .setMessage(R.string.sub_limit_msg)
-                        .setPositiveButton(R.string.sub_limit_btn, null)
-                        .show()
+                    // NV-SUB-02: aldamchi serverlar ko'pincha TRAFIK / MUDDAT tugaganda qaytadi (panel foydalanuvchini
+                    // o'chiradi). Header shuni ko'rsatsa - aniq xabar; aks holda avvalgi "qurilmalar limiti" xabari.
+                    val lim = localUserInfo
+                    val limSt = com.nurvpn.app.core.SubLimit.stateOf(
+                        lim?.trafficUsed ?: 0L, lim?.trafficTotal ?: 0L, lim?.expireAt ?: 0L)
+                    val known = a.subscriptions.find { it.url == url }
+                    if (known != null) {
+                        com.nurvpn.app.core.SubLimit.set(known, lim?.trafficUsed ?: 0L,
+                            lim?.trafficTotal ?: 0L, lim?.expireAt ?: 0L)
+                        SubscriptionStore.save(a, a.subscriptions)
+                    }
+                    if (limSt != com.nurvpn.app.core.SubLimit.State.OK) {
+                        val shown = known ?: com.nurvpn.app.core.Subscription("", url, headerTitle ?: subName ?: "").also {
+                            com.nurvpn.app.core.SubLimit.set(it, lim?.trafficUsed ?: 0L,
+                                lim?.trafficTotal ?: 0L, lim?.expireAt ?: 0L)
+                        }
+                        a.showLimitDialog(shown, limSt)
+                    } else {
+                        AlertDialog.Builder(c)
+                            .setTitle(R.string.sub_limit_title)
+                            .setMessage(R.string.sub_limit_msg)
+                            .setPositiveButton(R.string.sub_limit_btn, null)
+                            .show()
+                    }
                 }
                 return@Thread
             }
@@ -3411,20 +2864,9 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 if (wasEncrypted) currentSub.encrypted = true
                 currentSub.lastUpdated = System.currentTimeMillis()
                 currentSub.serverCount = limitedLinks.size
-                // userinfo saqlash
-                localUserInfo?.let { info ->
-                    if (info.trafficTotal > 0) {
-                        currentSub.trafficUsed = info.trafficUsed
-                        currentSub.trafficTotal = info.trafficTotal
-                    }
-                    if (info.expireAt > 0) {
-                        currentSub.expireAt = info.expireAt
-                    }
-                }
-                // ★ FIX149-SUBINFO: header metama'lumotlarini SAQLAYMIZ.
-                //   Avval ular o'qilardi-yu, yo'qolardi — karta qayta
-                //   chizilganda "25 kun qoldi | 7.62 / 210.63 GB"
-                //   yozuvi ko'rinmasdi.
+                // NV-SUB-01: userinfo saqlash - header bo'lmasa ham eski limit TOZALANADI (stale qolmasin)
+                com.nurvpn.app.core.SubLimit.set(currentSub, localUserInfo?.trafficUsed ?: 0L,
+                                localUserInfo?.trafficTotal ?: 0L, localUserInfo?.expireAt ?: 0L)
                 applySubHeaders(currentSub, headerUpdateInt, headerWebPage,
                     headerSupport, headerAnnounce)
                 a.servers.removeAll { it.subId == currentSub.id }
@@ -3445,7 +2887,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 // ★ YANGI: UI ni majburiy yangilash
                 rebuildServerCards(force = true)
                 // Og'ir ishlarni background'ga
-                Thread {
+                Thread { try {
                     ServerStore.save(a, a.servers)
                     // ★ FIX157: `System.gc()` OLIB TASHLANDI.
                     //   U to'liq GC pause (~50-200ms) keltirardi va
@@ -3454,126 +2896,12 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                     activity?.runOnUiThread {
                         rebuildServerCards(force = true)
                     }
+                } catch (t: Throwable) {
+                    android.util.Log.e("NurVPN-THREAD", "Thread xatosi: ${t.message}", t)
+                }
                 }.start()
             }
         }.start()
-    }
-
-    private fun showSubDialog() {
-        val c = requireContext()
-        val container = LinearLayout(c).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(40, 30, 40, 10)
-        }
-        val nameEt = EditText(c).apply {
-            hint = getString(R.string.hint_name_optional)
-            setTextColor(androidx.core.content.ContextCompat
-                .getColor(c, R.color.text_primary))
-            setHintTextColor(androidx.core.content.ContextCompat
-                .getColor(c, R.color.text_secondary))
-        }
-        val urlEt = EditText(c).apply {
-            hint = getString(R.string.hint_sub_url)
-            setTextColor(androidx.core.content.ContextCompat
-                .getColor(c, R.color.text_primary))
-            setHintTextColor(androidx.core.content.ContextCompat
-                .getColor(c, R.color.text_secondary))
-        }
-        MaskHelper.attach(urlEt)
-        container.addView(nameEt)
-        container.addView(urlEt)
-        AlertDialog.Builder(c)
-            .setTitle(R.string.dialog_sub_add)
-            .setView(container)
-            .setPositiveButton(R.string.dialog_load) { _, _ ->
-                val url = urlEt.text.toString().trim()
-                val name = nameEt.text.toString().trim().ifEmpty { null }
-                if (url.isEmpty()) return@setPositiveButton
-                // Avtomatik https:// qo'shish
-                val fixedUrl = when {
-                    url.startsWith("http://") || url.startsWith("https://") -> url
-                    url.contains(".") && !url.contains("://") -> "https://$url"
-                    else -> {
-                        Toast.makeText(c,
-                            R.string.toast_invalid_sub_url,
-                            Toast.LENGTH_LONG).show()
-                        return@setPositiveButton
-                    }
-                }
-                val a = activity as? MainActivity ?: return@setPositiveButton
-                Toast.makeText(c, R.string.toast_loading, Toast.LENGTH_SHORT).show()
-                Thread {
-                    val body = try {
-                        val u = java.net.URL(url)
-                        val conn = u.openConnection() as java.net.HttpURLConnection
-                        conn.connectTimeout = 10000
-                        conn.readTimeout = 10000
-                        val br = BufferedReader(InputStreamReader(conn.inputStream))
-                        val sb = StringBuilder()
-                        var line: String?
-                        while (br.readLine().also { line = it } != null)
-                            sb.append(line).append("\n")
-                        br.close()
-                        sb.toString()
-                    } catch (t: Throwable) {
-                        android.util.Log.e("NurVPN-DBG", "sub fetch: ${t.message}", t)
-                        null
-                    }
-                    if (body == null) {
-                        activity?.runOnUiThread {
-                            Toast.makeText(c, R.string.toast_internet_error, Toast.LENGTH_LONG).show()
-                        }
-                        return@Thread
-                    }
-                    val decoded = try {
-                        String(android.util.Base64.decode(body.trim(),
-                            android.util.Base64.DEFAULT), Charsets.UTF_8)
-                    } catch (ignored: Throwable) { body }
-                    val regex = Regex("(?:vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic|anytls|incy|crypt1|nurvpn|juicity|socks5|shadowtls)://.*?(?=(?:vless|vmess|trojan|ss|ssr|hy2|hysteria2|tuic|anytls|incy|crypt1|nurvpn|juicity|socks5|shadowtls)://|\\s|$)")
-                    val links = regex.findAll(decoded)
-                .map { it.value.trim() }
-                .filter { it.length > 15 }
-                .toList()
-            android.util.Log.i("NurVPN-DBG",
-                "loadSub: topilgan linklar=${links.size}")
-                    if (links.isEmpty()) {
-                        activity?.runOnUiThread {
-                            Toast.makeText(c, R.string.toast_no_links_in_sub,
-                                Toast.LENGTH_LONG).show()
-                        }
-                        return@Thread
-                    }
-                    activity?.runOnUiThread {
-                        var sub = a.subscriptions.find { it.url == url }
-                        if (sub == null) {
-                            sub = Subscription(
-                                "sub_" + System.currentTimeMillis().toString(36),
-                                url, name ?: "Subscription")
-                            a.subscriptions.add(sub)
-                        } else if (!name.isNullOrEmpty()) sub.name = name
-                val currentSub = sub ?: return@runOnUiThread
-                currentSub.lastUpdated = System.currentTimeMillis()
-                currentSub.serverCount = links.size
-                        a.servers.removeAll { it.subId == currentSub.id }
-                        for (l in links) {
-                            val si = ServerLinkParser.parse(l, currentSub.id) ?: continue
-                            val cc = CountryLookup.lookup(si.host)
-                            si.countryCode = cc[0]
-                            si.country = cc[1]
-                            si.protocol = Protocol.fromUri(l)
-                            si.subId = sub.id
-                            a.servers.add(si)
-                        }
-                        SubscriptionStore.save(a, a.subscriptions)
-                        ServerStore.save(a, a.servers)
-                        Toast.makeText(c, getString(R.string.toast_sub_loaded, sub.name, links.size),
-                            Toast.LENGTH_SHORT).show()
-                        refresh()
-                                    }
-                }.start()
-            }
-            .setNegativeButton(R.string.dialog_no, null)
-            .show()
     }
 
     private fun pasteFromClipboard() {
@@ -3871,6 +3199,8 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
 
     private fun startPulse() {
         if (pulseX != null) return
+        // NV-BATT-01: fonda / yashirin tabda INFINITE animator ishga tushmasin
+        if (!isResumed || isHidden) return
         pulseX = android.animation.ObjectAnimator.ofFloat(connectBtn, "scaleX", 1f, 1.05f, 1f).apply {
             duration = 1500L
             repeatCount = android.animation.ValueAnimator.INFINITE
@@ -3895,13 +3225,14 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
     override fun onResume() {
         super.onResume()
         speedWave?.setConnected(TunnelState.isConnected)
-        speedWave?.setAnimationEnabled(true)
+        speedWave?.setAnimationEnabled(!isHidden)   // NV-BATT-01
         // ★ Batareya: fondan qaytganda puls animatsiyasini tiklash
         // (onPause da to'xtatiladi — INFINITE animator fon'da UI thread'ni uyg'otmasin)
         if (TunnelState.isConnected) startPulse()
         refresh()
-        if (!tickerRunning) { tickerRunning = true; ui.post(ticker) }
+        if (!tickerRunning && !isHidden) { tickerRunning = true; ui.post(ticker) }   // NV-BATT-01
         autoLoadPendingSubscriptions()
+        (activity as? MainActivity)?.refreshSubInfoIfStale()   // NV-SUB-07
         checkPendingDeepLink()
     }
 
@@ -3991,6 +3322,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         tickerRunning = false
         ui.removeCallbacks(ticker)
         ui.removeCallbacks(pingRebuildRunnable)
+        pingUpdateScheduled = false   // NV-BATT-01: bayroq 'true' bo'lib qotib qolmasin
         speedWave?.setAnimationEnabled(false)
         // ★ Batareya: INFINITE ObjectAnimator fon'da ishlashda davom etsa,
         // har 1500ms da UI thread uyg'onadi (Choreographer frame). Ekran
@@ -4159,10 +3491,31 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         if (hidden) {
             android.util.Log.i("NurVPN-DBG", "HomeFragment: yashirildi — scroll saqlanadi")
             persistScrollPosition()
+            pauseBackgroundWork()   // NV-BATT-01
         } else {
             android.util.Log.i("NurVPN-DBG", "HomeFragment: ko'rsatildi — scroll tiklanadi")
             restoreScrollPosition()
+            resumeBackgroundWork()   // NV-BATT-01
         }
+    }
+
+    // NV-BATT-01: tab hide() qilinganda fragment RESUMED holatda qoladi, shuning uchun
+    // onPause() chaqirilmaydi. Ticker va animatsiyalarni shu yerda qo'lda to'xtatamiz/tiklaymiz.
+    private fun pauseBackgroundWork() {
+        tickerRunning = false
+        ui.removeCallbacks(ticker)
+        ui.removeCallbacks(pingRebuildRunnable)
+        pingUpdateScheduled = false
+        speedWave?.setAnimationEnabled(false)
+        stopPulse()
+    }
+
+    private fun resumeBackgroundWork() {
+        if (!isResumed || view == null) return
+        speedWave?.setConnected(TunnelState.isConnected)
+        speedWave?.setAnimationEnabled(true)
+        if (TunnelState.isConnected) startPulse()
+        if (!tickerRunning) { tickerRunning = true; ui.post(ticker) }
     }
 
     // ═══════════════════════════════════════════════════════════════

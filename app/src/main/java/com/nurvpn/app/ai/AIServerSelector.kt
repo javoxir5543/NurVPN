@@ -40,7 +40,7 @@ class AIServerSelector private constructor(private val ctx: Context) {
             }
             val results = java.util.Collections.synchronizedList(
                 ArrayList<Pair<ServerItem, Double>>(candidates.size))
-            val pool = java.util.concurrent.Executors.newFixedThreadPool(20)
+            val pool = java.util.concurrent.ThreadPoolExecutor(20, 20, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
             val latch = java.util.concurrent.CountDownLatch(candidates.size)
             var completed = java.util.concurrent.atomic.AtomicInteger(0)
             val total = candidates.size

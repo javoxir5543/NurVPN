@@ -3,7 +3,6 @@ package com.nurvpn.app.parser
 import android.content.Context
 import android.util.Base64
 import android.util.Log
-import com.nurvpn.app.R
 import org.json.JSONObject
 import java.io.InputStream
 import java.security.MessageDigest

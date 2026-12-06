@@ -24,11 +24,6 @@ class ServerMetrics(@JvmField val link: String) {
         }
     }
 
-    fun addTraffic(up: Long, down: Long) {
-        totalBytesUp += up
-        totalBytesDown += down
-    }
-
     fun confidence(): Double = Math.min(1.0, samples / 20.0)
 
     companion object {

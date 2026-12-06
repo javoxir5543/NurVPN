@@ -5,11 +5,10 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import com.nurvpn.app.core.AppInfo
-import java.util.concurrent.Executors
 
 object AppListLoader {
     fun loadAsync(ctx: Context, cb: (List<AppInfo>) -> Unit) {
-        Executors.newSingleThreadExecutor().execute {
+        java.util.concurrent.ThreadPoolExecutor(1, 1, 30L, java.util.concurrent.TimeUnit.SECONDS, java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }.execute {
             val out = ArrayList<AppInfo>()
             try {
                 val pm = ctx.packageManager

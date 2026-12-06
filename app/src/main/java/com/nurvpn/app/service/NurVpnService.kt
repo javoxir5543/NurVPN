@@ -1,43 +1,13 @@
 package com.nurvpn.app.service
 import com.nurvpn.app.R
-import com.nurvpn.app.core.PingStrategy
+import com.nurvpn.app.core.SubLimit
 import com.nurvpn.app.core.TunnelState
-import com.nurvpn.app.util.CountryLookup
-import com.nurvpn.app.util.ThemeHelper
-import com.nurvpn.app.util.ClashApiConfig
-import com.nurvpn.app.util.PingTester
 import com.nurvpn.app.util.DNSLeakProtection
 import com.nurvpn.app.util.IPv6Blocker
-import com.nurvpn.app.util.LeakResult
-import com.nurvpn.app.util.LeakTester
-import com.nurvpn.app.core.Protocol
-import com.nurvpn.app.core.AWGConfig
-import com.nurvpn.app.storage.AWGStore
-import com.nurvpn.app.util.AWGEditor
-import com.nurvpn.app.parser.AWGParser
-import com.nurvpn.app.core.ServerItem
-import com.nurvpn.app.core.ServerMetrics
-import com.nurvpn.app.ai.SmartScoreEngine
-import com.nurvpn.app.ai.AIInsights
-import com.nurvpn.app.ai.AIServerSelector
-import com.nurvpn.app.storage.MetricsStore
-import com.nurvpn.app.core.AppInfo
-import com.nurvpn.app.storage.AppListLoader
-import com.nurvpn.app.storage.AwgSortStore
 import com.nurvpn.app.storage.SplitTunnelStore
 import com.nurvpn.app.service.NurVpnTileService
 import com.nurvpn.app.ui.MainActivity
-import com.nurvpn.app.config.BuiltinAwgConfigs
 import com.nurvpn.app.config.SingBoxConfig
-import com.nurvpn.app.storage.OpenSourceCatalog
-import com.nurvpn.app.storage.OpenSourceSubscription
-import com.nurvpn.app.storage.OpenSourceStore
-import com.nurvpn.app.parser.SubscriptionLinkExtractor
-import com.nurvpn.app.parser.ServerLinkParser
-import com.nurvpn.app.parser.decodeBase64Safely
-import com.nurvpn.app.storage.ServerStore
-import com.nurvpn.app.core.Subscription
-import com.nurvpn.app.storage.SubscriptionStore
 import io.nekohasekai.libbox.BridgeOptions
 import io.nekohasekai.libbox.BridgeSession
 import io.nekohasekai.libbox.CommandServer
@@ -66,46 +36,19 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
-import android.content.SharedPreferences
-import android.content.pm.PackageManager
-import android.graphics.drawable.Drawable
 import android.net.VpnService
 import android.os.Build
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.util.Base64
 import android.util.Log
-import android.view.LayoutInflater
-import android.view.View
-import android.widget.ImageButton
-import android.widget.LinearLayout
-import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
-import androidx.fragment.app.Fragment
-import org.json.JSONArray
 import org.json.JSONObject
-import java.io.BufferedReader
 import java.io.File
-import java.io.FileOutputStream
-import java.io.InputStreamReader
-import java.net.Inet4Address
-import java.net.Inet6Address
-import java.net.InetAddress
-import java.net.InetSocketAddress
 import java.net.NetworkInterface
-import java.net.Socket
-import java.net.URI
 import java.util.Collections
-import java.util.Locale
-import java.util.concurrent.Executors
 
 class NurVpnService : VpnService() {
 
@@ -200,7 +143,28 @@ class NurVpnService : VpnService() {
 
     private val networkRestartHandler = Handler(Looper.getMainLooper())
     private val networkRestartRunnable = Runnable {
-        Thread { doNetworkRestart() }.apply { name = "NurVPN-netrestart" }.start()
+        Thread { try { doNetworkRestart() } catch (t: Throwable) { Log.e(TAG, "doNetworkRestart xatosi", t); isRestarting = false; retryNetworkRestartLater() } }.apply { name = "NurVPN-netrestart" }.start()
+    }
+
+    // NV-BATT-02: tarmoq yo'q / hali validated emas bo'lsa avval har 2 s da CHEKSIZ qayta urinish
+    // bo'lardi (har safar yangi Thread) - samolyot rejimi yoki aloqasiz joyda CPU'ni uyg'otib turardi.
+    // Endi: eksponensial backoff (2, 4, 8, 16, 30, 30 s), 6 urinishdan keyin to'xtaymiz;
+    // keyingi urinishni tizimning onAvailable / onCapabilitiesChanged callback'i boshlaydi.
+    private val netRetryCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val NET_RETRY_MAX = 6
+
+    private fun retryNetworkRestartLater() {
+        isRestarting = false
+        val n = netRetryCount.incrementAndGet()
+        if (n > NET_RETRY_MAX) {
+            pendingNetworkRestart = false
+            Log.w(TAG, "network tiklanmadi - $NET_RETRY_MAX urinishdan keyin to'xtadik, callback kutamiz")
+            return
+        }
+        pendingNetworkRestart = true
+        val delay = minOf(2000L shl (n - 1), 30_000L)
+        Log.i(TAG, "network restart qayta urinish #$n - ${delay}ms dan keyin")
+        networkRestartHandler.postDelayed(networkRestartRunnable, delay)
     }
 
     /**
@@ -225,7 +189,7 @@ class NurVpnService : VpnService() {
      * Agar qandaydir kutilmagan istisno baribir ushlanmasa, bu handler
      * ishga tushadi. U:
      *   1. Xatoni to'liq logga yozadi (stack trace bilan)
-     *   2. Xizmatni to'xtatadi (loop bo'lmasin)
+     *   2. FAQAT UI oqimi / jiddiy xatoda xizmatni to'xtatadi; fon oqimi xatosi VPN'ni TO'XTATMAYDI (NV-ERR-01)
      *   3. Foydalanuvchiga xabar beradi
      *
      * ⚠️ Bu "yashirish" emas — chunki xato TO'LIQ logga tushadi va
@@ -239,18 +203,26 @@ class NurVpnService : VpnService() {
         guardInstalled = true
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+            // NV-ERR-01: jarayonni FAQAT asosiy (UI) oqim yoki jiddiy xato (xotira / stek tugashi) to'xtatadi.
+            // Avval HAR QANDAY fon oqimidagi xato (ping, yuklash, ...) xizmatni to'xtatib, jarayonni o'ldirardi:
+            // tunnel va kill-switch bloki shu bilan yo'qolib, REAL IP oshkor bo'lardi. Endi fon oqimida xato
+            // logga yoziladi va faqat o'sha oqim tugaydi - VPN yashashda davom etadi.
+            val fatal = thread === android.os.Looper.getMainLooper().thread ||
+                throwable is OutOfMemoryError || throwable is StackOverflowError
             try {
-                Log.e(TAG, "‼️ USHLANMAGAN ISTISNO (${thread.name})", throwable)
+                Log.e(TAG, "USHLANMAGAN ISTISNO (${thread.name}, fatal=$fatal)", throwable)
                 com.nurvpn.app.core.LogBuffer.add(
-                    "CRASH: ${throwable.javaClass.simpleName}: ${throwable.message}")
-                val svc = guardService?.get()
-                try { svc?.stopSelf() } catch (_: Throwable) {}
-                try { svc?.broadcast("error",
-                    "Kutilmagan xato: ${throwable.javaClass.simpleName}") } catch (_: Throwable) {}
+                    "CRASH[${thread.name}]: ${throwable.javaClass.simpleName}: ${throwable.message}")
+                if (fatal) {
+                    val svc = guardService?.get()
+                    try { svc?.stopSelf() } catch (_: Throwable) {}
+                    try { svc?.broadcast("error",
+                        "Kutilmagan xato: ${throwable.javaClass.simpleName}") } catch (_: Throwable) {}
+                }
             } catch (_: Throwable) {
                 // handler ichida ham crash bo'lmasin
             } finally {
-                prev?.uncaughtException(thread, throwable)
+                if (fatal) prev?.uncaughtException(thread, throwable)
             }
         }
         Log.i(TAG, "Crash guard o'rnatildi")
@@ -274,10 +246,8 @@ class NurVpnService : VpnService() {
             // 2. ★ Validated network kutish (2s dan keyin qayta)
             val active = pickPhysicalNetwork()
             if (active == null) {
-                Log.w(TAG, "⚠️ active network null — 2s dan keyin qayta")
-                isRestarting = false
-                pendingNetworkRestart = true
-                networkRestartHandler.postDelayed(networkRestartRunnable, 2000L)
+                Log.w(TAG, "⚠️ active network null — backoff bilan qayta")
+                retryNetworkRestartLater()   // NV-BATT-02
                 return
             }
             val cm = getSystemService(Context.CONNECTIVITY_SERVICE)
@@ -285,10 +255,8 @@ class NurVpnService : VpnService() {
             val caps = cm.getNetworkCapabilities(active)
             if (caps == null || !caps.hasCapability(
                     android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                Log.w(TAG, "⚠️ network hali validated emas — 2s dan keyin qayta")
-                isRestarting = false
-                pendingNetworkRestart = true
-                networkRestartHandler.postDelayed(networkRestartRunnable, 2000L)
+                Log.w(TAG, "⚠️ network hali validated emas — backoff bilan qayta")
+                retryNetworkRestartLater()   // NV-BATT-02
                 return
             }
 
@@ -300,7 +268,13 @@ class NurVpnService : VpnService() {
                 // a) UI ga xabar — "ulanmoqda"
                 broadcast("reconnecting")
 
-                // b) Eski tunnelni yopish
+                // NV-KS-02: AVVAL bloklaymiz (eski tunnel hali tirik), KEYIN eskisini yopamiz.
+                // Eski tartib (avval yopish, keyin bloklash) har safar ~0.7-1.5 s REAL IP oshkor qilardi.
+                // startBlockTun() faol blokda hech narsa qilmaydi; kill-switch o'chiq bo'lsa ham zararsiz.
+                stopHealthWatch()
+                applyKillSwitch(false)
+
+                // Eski tunnelni yopish (blok allaqachon faol)
                 synchronized(lifecycleLock) {
                     try { server?.closeService() } catch (_: Throwable) {}
                     try { server?.close() } catch (_: Throwable) {}
@@ -308,19 +282,6 @@ class NurVpnService : VpnService() {
                     server = null
                     tun = null
                 }
-
-                // ★ C5 MUHIM: eski tunnel YOPILDI, yangisi hali YO'Q.
-                //   Bu 1.5 s davomida trafik ochiq — real IP oshkor bo'ladi.
-                //   Kill-switch yoqilgan bo'lsa SHU OYNADA bloklaymiz.
-                //
-                // ⚠️ `tun?.close()` (307) bilan Android faol VPN'ni yo'qotadi
-                //    va BLOKLOVCHI TUN ham o'ladi. Lekin `blockTun` maydoni
-                //    hali non-null — shuning uchun `startBlockTun()`
-                //    "allaqachon faol" deb o'ylab, YANGI blok OCHMAYDI.
-                //    (Qurilmada tasdiqlangan: 0.66 s bo'shliq, IP oshkor.)
-                //    Shuning uchun avval MAJBURAN tozalaymiz.
-                blockTun = null
-                applyKillSwitch(false)
 
                 // c) 1 sekund kutish
                 try { Thread.sleep(1500) } catch (_: InterruptedException) {}
@@ -376,6 +337,7 @@ class NurVpnService : VpnService() {
     private fun resetNetworkBaseline() {
         networkBaselineReady = false
         lastNetworkHandle = 0L
+        netRetryCount.set(0)   // NV-BATT-02
         Log.i(TAG, "🔰 Tarmoq baseline tozalandi")
     }
 
@@ -387,6 +349,7 @@ class NurVpnService : VpnService() {
             return
         }
         restartScheduledTime = now
+        netRetryCount.set(0)   // NV-BATT-02: yangi tashqi hodisa - hisob boshidan
         pendingNetworkRestart = true
         networkRestartHandler.removeCallbacks(networkRestartRunnable)
         networkRestartHandler.postDelayed(networkRestartRunnable, delayMs)
@@ -469,8 +432,12 @@ class NurVpnService : VpnService() {
             }
             // ═══ DNS LEAK PROTECTION ═══
             // 1. DNS prefs'dan
-            val dnsPref = getSharedPreferences("main", Context.MODE_PRIVATE)
-                .getString("dns", "1.1.1.1") ?: "1.1.1.1"
+            // NV-LEAK-03: connectLocked() bilan bir xil tozalash. Hostname / bo'sh joy / vergulli qiymat
+            //   addDnsServer()'da jimgina yiqilib, tizim DNS'siz qolmasin (config esa 1.1.1.1 ishlatardi).
+            val dnsPref = (getSharedPreferences("main", Context.MODE_PRIVATE)
+                .getString("dns", "1.1.1.1") ?: "1.1.1.1")
+                .trim().removePrefix("[").removeSuffix("]")
+                .let { if (SingBoxConfig.isIpAddress(it)) it else "1.1.1.1" }
             val appCtx = this@NurVpnService
             val dnsLeakEnabled = DNSLeakProtection.isEnabled(appCtx)
             val ipv6Blocked = IPv6Blocker.isBlocked(appCtx)
@@ -557,8 +524,7 @@ class NurVpnService : VpnService() {
                             Log.w(TAG, "WHITELIST fail $pkg: ${e.message}")
                         }
                     }
-                    // Bitta ham ilova qo'shilmasa Android HAMMA trafikni VPN'ga yuboradi —
-                    // hech bo'lmasa o'zimizni chiqarib qo'yamiz
+                    // Android qoidasi: Allowed va Disallowed ni birga ishlatib bo'lmaydi.
                     if (addedAllowed == 0) {
                         runCatching { builder.addDisallowedApplication(packageName) }
                     }
@@ -625,35 +591,29 @@ class NurVpnService : VpnService() {
             // (MODE_WHITELIST, MODE_BLACKLIST, MODE_ALL)
             // ═══ ENDI YUQORIDAGI when ICHIDA BAJARILDI ═══
 
-            tun = builder.establish() ?: throw Exception("TUN ochilmadi")
-            Log.i(TAG, "═══ TUN OCHILDI: fd=${tun!!.fd} ═══")
-            // ★★★ C5 KRITIK (2026-11-15) ★★★
-            // Yangi (libbox) TUN ochildi — Android endi SHUNI faol VPN deb
-            // biladi va bloklovchi TUN AVTOMATIK O'LADI (bir vaqtda faqat
-            // bitta VPN bo'ladi).
-            //
-            // `blockTun` maydonini TOZALAMASak, `startBlockTun()` keyingi
-            // safar "blok allaqachon faol" deb o'ylab, YANGI blok ochmaydi
-            // — natijada keyingi uzilishda bo'shliq paydo bo'ladi.
-            //   (Qurilmada tasdiqlangan: 2 marta bo'shliq.)
-            //
-            // ⚠️ LEKIN `blockTun = null` YETARLI EMAS: yangi libbox TUN
-            //    ochilishi bilan bloklovchi TUN o'lgan, ya'ni AYNAN SHU
-            //    PAYTDA default route egasi YO'Q → trafik asosiy tarmoqqa
-            //    qaytadi → REAL IP OSHKOR BO'LADI.
-            //
-            //    Shuning uchun yangi TUN ochilgach DARHOL blokni qayta
-            //    ochamiz. U `applyKillSwitch(true)` (config yuklangach)
-            //    chaqirilguncha turadi — aynan kerakli payt.
-            blockTun = null
-            val newFd = tun!!.fd
-            if (killSwitchOn()) {
-                // Yangi TUN egasidan KEYIN ochamiz — u ustun bo'ladi.
-                if (!startBlockTun()) {
-                    Log.w(TAG, "⚠️ KS: yangi TUN ochildi, blokni tiklab bo'lmadi")
+            try {
+                tun = builder.establish()
+                if (tun == null && blockTun != null) {
+                    // NV-KS-03: bloklovchi TUN kutilmaganda to'sqinlik qilsa - yopib, bir marta qayta urinamiz
+                    Log.w(TAG, "establish() null (blok faol) - blokni yopib qayta uriniladi")
+                    runCatching { blockTun?.close() }
+                    blockTun = null
+                    tun = builder.establish()
                 }
+                if (tun == null) throw Exception("TUN ochilmadi (establish null qaytardi)")
+            } catch (e: Exception) {
+                Log.e(TAG, "establish() XATO: ${e.message}", e)
+                throw e
             }
-            return newFd
+            Log.i(TAG, "═══ TUN OCHILDI: fd=${tun!!.fd} ═══")
+            // NV-KS-03: bloklovchi TUN bo'lsa, yangi (asosiy) TUN'ning establish() chaqiruvi uni tizim
+            // darajasida ATOMIK almashtiradi (OpenVPN "persist-tun" bilan bir xil) - orada bo'shliq yo'q.
+            // ESKI KOD shu yerda blokni QAYTA ochardi: oxirgi establish() g'olib bo'lgani uchun bu YANGI
+            // TUN'ni o'chirib qo'yardi, keyin applyKillSwitch(true) blokni yopganda VPN umuman qolmasdi.
+            // Endi eski blok fd'sini faqat yopamiz (u allaqachon o'lik).
+            runCatching { blockTun?.close() }
+            blockTun = null
+            return tun!!.fd
         }
 
         override fun autoDetectInterfaceControl(fd: Int) {
@@ -946,17 +906,6 @@ class NurVpnService : VpnService() {
             }
         }
 
-        private fun networkInterfaceIterator(
-            list: List<io.nekohasekai.libbox.NetworkInterface>
-        ): NetworkInterfaceIterator {
-            return object : NetworkInterfaceIterator {
-                private var i = 0
-                override fun hasNext(): Boolean = i < list.size
-                override fun next(): io.nekohasekai.libbox.NetworkInterface =
-                    list[i++]
-            }
-        }
-
         override fun includeAllNetworks(): Boolean = false
 
         override fun localDNSTransport(): LocalDNSTransport? = null
@@ -1149,6 +1098,145 @@ class NurVpnService : VpnService() {
         if (tunnelAlive) stopBlockTun() else startBlockTun()
     }
 
+    // NV-KS-02: "seans" = foydalanuvchi ULAGAN tunnel (connectLocked muvaffaqiyatli tugagan).
+    //   STOP / PAUSE / xizmat o'chishi seansni tugatadi. Seans davomida tunnel qanday sababdan
+    //   bo'lmasin yo'qolsa (tarmoq almashishi, server almashtirish, ulanish xatosi) trafik
+    //   bloklanadi va tunnel tiklanguncha yoki foydalanuvchi "Uzish"ni bosguncha shunday qoladi.
+    //   Seans bo'lmasa (birinchi ulanish muvaffaqiyatsiz) bloklamaymiz - foydalanuvchi himoyasiz edi.
+    @Volatile private var sessionUp = false
+
+    // NV-KS-02: blok holatida avto-qayta urinish (15 / 30 / 45 s)
+    private val holdRetryCount = java.util.concurrent.atomic.AtomicInteger(0)
+    private val holdRetryRunnable = Runnable {
+        val saved = lastConnectIntent
+        if (saved != null && sessionUp && blockTun != null && !isPaused && !isRestarting) {
+            Log.i(TAG, "KS: blok holatida avto-qayta urinish")
+            runConnect(saved, opSeq.incrementAndGet())
+        }
+    }
+
+    /** Ulanish tiklanmadi, lekin blok faol: xizmat TIRIK qoladi (blok xizmatga bog'liq). */
+    private fun holdBlocked() {
+        Log.w(TAG, "KS: ulanish tiklanmadi - blok saqlanadi (Uzish bosilsa ochiladi)")
+        try {
+            updateNotification(getString(R.string.nv_notif_ks_blocked), withActions = true)
+        } catch (_: Throwable) { }
+        // Avto-qayta urinish: 15, 30, 45 s (jami 3 marta); undan keyin faqat qo'lda (Ulanish / Uzish)
+        val n = holdRetryCount.incrementAndGet()
+        if (n <= 3) networkRestartHandler.postDelayed(holdRetryRunnable, 15_000L * n)
+    }
+
+    // ===================================================================
+    // NV-KS-06: "ON, lekin internet yo'q" detektori.
+    // POLLING YO'Q: VPN tarmog'ining NET_CAPABILITY_VALIDATED holatini TIZIMNING o'zi tekshiradi,
+    // biz faqat holat O'ZGARGANDA uyg'onamiz (batareya sarfi ~0).
+    //  * VPN tarmog'i VALIDATED emas, fizik tarmoq esa VALIDATED -> aybdor tunnel -> bildirishnoma.
+    //  * Avval VALIDATED bo'lgan tunnel keyin buzilsa -> 5 daqiqada 1 marta avto-qayta ulanish.
+    // Eslatma: bu Android'ning o'z tekshiruvi (Google probe) - u bloklangan serverlarda soxta
+    // signal berishi mumkin; kerak bo'lmasa connectLocked() dagi startHealthWatch() ni o'chiring.
+    // ===================================================================
+    private val NO_INET_GRACE_MS = 30_000L
+    private val healthHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var vpnHealthCb: android.net.ConnectivityManager.NetworkCallback? = null
+    @Volatile private var vpnWasValidated = false
+    @Volatile private var noInternetFlag = false
+    @Volatile private var healthTimerArmed = false
+    @Volatile private var lastHealthRecovery = 0L
+    private val noInternetRunnable = Runnable { onNoInternetConfirmed() }
+
+    private fun startHealthWatch() {
+        stopHealthWatch()
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+            val req = android.net.NetworkRequest.Builder()
+                .addTransportType(android.net.NetworkCapabilities.TRANSPORT_VPN)
+                .removeCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                override fun onCapabilitiesChanged(
+                    network: android.net.Network, caps: android.net.NetworkCapabilities
+                ) {
+                    onVpnValidated(caps.hasCapability(
+                        android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED))
+                }
+            }
+            cm.registerNetworkCallback(req, cb)
+            vpnHealthCb = cb
+            armHealthTimer()   // birinchi tekshiruv: NO_INET_GRACE_MS ichida VALIDATED bo'lmasa
+        } catch (t: Throwable) {
+            Log.w(TAG, "startHealthWatch: ${t.message}")
+        }
+    }
+
+    private fun stopHealthWatch() {
+        healthHandler.removeCallbacks(noInternetRunnable)
+        healthTimerArmed = false
+        noInternetFlag = false
+        vpnWasValidated = false
+        val cb = vpnHealthCb ?: return
+        vpnHealthCb = null
+        try {
+            (getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager)
+                .unregisterNetworkCallback(cb)
+        } catch (_: Throwable) { }
+    }
+
+    private fun armHealthTimer() {
+        if (healthTimerArmed) return          // chastotali callback taymerni nolga tushirmasin
+        healthTimerArmed = true
+        healthHandler.postDelayed(noInternetRunnable, NO_INET_GRACE_MS)
+    }
+
+    private fun onVpnValidated(valid: Boolean) {
+        if (valid) {
+            vpnWasValidated = true
+            healthTimerArmed = false
+            healthHandler.removeCallbacks(noInternetRunnable)
+            if (noInternetFlag) {
+                noInternetFlag = false
+                Log.i(TAG, "VPN interneti TIKLANDI (VALIDATED)")
+                if (lastState == "connected") {
+                    updateNotification(getString(R.string.notif_connected), withActions = true)
+                }
+            }
+        } else if (lastState == "connected" && !noInternetFlag) {
+            armHealthTimer()
+        }
+    }
+
+    private fun onNoInternetConfirmed() {
+        healthTimerArmed = false
+        if (lastState != "connected" || isRestarting || isPaused) return
+        // Internet VPN'dan emas, tarmoqning o'zidan yo'q bo'lsa - tunnel aybdor emas
+        val phys = pickPhysicalNetwork() ?: return
+        val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as android.net.ConnectivityManager
+        val pc = cm.getNetworkCapabilities(phys)
+        if (pc == null || !pc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) return
+        noInternetFlag = true
+        Log.w(TAG, "VPN ON, lekin internet YO'Q (fizik tarmoq validated, VPN tarmog'i emas)")
+        com.nurvpn.app.core.LogBuffer.add("NO-INTERNET: VPN tarmog'i VALIDATED emas")
+        updateNotification(getString(R.string.nv_notif_no_internet), withActions = true)
+        // NV-SUB-05: sabab obuna limiti (trafik / muddat) bo'lishi mumkin - tarmoqdan tekshirib aniq xabar
+        // beramiz va foydasiz qayta ulanishni o'tkazib yuboramiz.
+        val link = resolveLink(lastConnectIntent)
+        Thread {
+            val st = try { limitStateForLink(link, 8000) } catch (_: Throwable) { SubLimit.State.OK }
+            if (st != SubLimit.State.OK) {
+                Log.w(TAG, "LIMIT: $st - internet yo'qligining sababi shu")
+                updateNotification(getString(if (st == SubLimit.State.TRAFFIC) R.string.nv_notif_limit_traffic
+                                             else R.string.nv_notif_limit_expired), withActions = true)
+                scheduleLimitRecheck(link)   // NV-SUB-07
+                return@Thread
+            }
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (vpnWasValidated && now - lastHealthRecovery > 5 * 60_000L) {
+                lastHealthRecovery = now
+                Log.i(TAG, "avto-tiklash: tunnel qayta ulanadi")
+                scheduleNetworkRestart(1000L)
+            }
+        }.apply { name = "NurVPN-limitcheck"; isDaemon = true }.start()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.i(TAG, "═══ onStartCommand: ${intent?.action}")
 
@@ -1188,16 +1276,20 @@ class NurVpnService : VpnService() {
         if (intent.getBooleanExtra(MainActivity.EXTRA_PAUSE, false)) {
             Log.i(TAG, "PAUSE so'rovi")
             // ★ C5: PAUSE — foydalanuvchi o'zi to'xtatdi, blok OCHILADI.
+            sessionUp = false   // NV-KS-02
             stopBlockTun()
             if (!isPaused) {
                 isPaused = true
                 val my = opSeq.incrementAndGet()
                 broadcast("paused")
                 updateNotification(getString(R.string.notif_paused), withActions = true)
-                Thread {
+                Thread { try {
                     synchronized(lifecycleLock) {
                         if (opSeq.get() == my) cleanup()
                     }
+                } catch (t: Throwable) {
+                    android.util.Log.e("NurVPN-THREAD", "Thread xatosi: ${t.message}", t)
+                }
                 }.start()
             }
             return START_NOT_STICKY
@@ -1227,16 +1319,20 @@ class NurVpnService : VpnService() {
             isPaused = false
             // ★ C5: foydalanuvchi O'ZI to'xtatdi — blok ochiladi (ataylab).
             //   Aks holda blok faol qolib, internet abadiy o'lik bo'lardi.
+            sessionUp = false   // NV-KS-02
             stopBlockTun()
             hideForeground()
             broadcast("disconnected")
             // Og'ir yopish ishi asosiy oqimda EMAS (ANR bo'lmasin)
-            Thread {
+            Thread { try {
                 synchronized(lifecycleLock) {
                     if (opSeq.get() == my) cleanup()
                 }
                 // Agar shu orada yangi START kelgan bo'lsa (startId katta) — service to'xtamaydi
                 stopSelf(startId)
+            } catch (t: Throwable) {
+                android.util.Log.e("NurVPN-THREAD", "to'xtatish oqimi xatosi: ${t.message}", t); try { stopSelf() } catch (_: Throwable) { }
+            }
             }.start()
             return START_NOT_STICKY
         }
@@ -1274,14 +1370,22 @@ class NurVpnService : VpnService() {
                     Log.w(TAG, "connect[$my] BEKOR — tizim tiklash rejimi")
                     return@Thread
                 }
+                // NV-SUB-04: limit tugagan obunaga ulanmaymiz (Tile / Always-on yo'li ham)
+                if (server == null && limitBlocks(src)) return@Thread
                 synchronized(lifecycleLock) {
                     if (opSeq.get() != my) {
                         Log.i(TAG, "connect[$my] bekor qilindi (yangi amal bor)")
                     } else {
                         val hadServer = server != null
-                        cleanup()
+                        // NV-KS-02: AVVAL bloklaymiz (eski tunnel hali tirik), KEYIN eskisini yopamiz
                         if (hadServer) {
-                            try { Thread.sleep(300) } catch (_: InterruptedException) {}
+                            startBlockTun()
+                            broadcast("reconnecting")
+                        }
+                        cleanup(keepBlock = true)
+                        if (hadServer) {
+                            // blok faol bo'lsa kutish xavfsiz (leak yo'q); bo'lmasa avvalgidek qisqa
+                            try { Thread.sleep(if (blockTun != null) 1500L else 300L) } catch (_: InterruptedException) {}
                         }
                         connectLocked(src, my)
                     }
@@ -1293,25 +1397,128 @@ class NurVpnService : VpnService() {
                     "FATAL-GUARD: ${t.javaClass.simpleName}: ${t.message}")
                 // ★ C5: KUTILMAGAN uzilish — foydalanuvchi to'xtatmagan,
                 //   tunnel o'zi o'lgan. Kill-switch yoqilgan bo'lsa BLOKLAYMIZ.
-                applyKillSwitch(false)
-                try { cleanup() } catch (_: Throwable) {}
+                if (sessionUp) applyKillSwitch(false)   // NV-KS-02
+                try { cleanup(keepBlock = true) } catch (_: Throwable) {}
                 consecutiveFailures.incrementAndGet()
                 try {
                     broadcast("error", t.message ?: t.javaClass.simpleName)
                 } catch (_: Throwable) {}
-                try { stopSelf() } catch (_: Throwable) {}
+                try { if (sessionUp && blockTun != null) holdBlocked() else stopSelf() } catch (_: Throwable) {}   // NV-KS-02
             }
         }.apply { name = "NurVPN-connect" }.start()
     }
 
+    // ===================================================================
+    // NV-SUB-04: obuna limiti. UI yo'lidan tashqari kirishlar (Tile, Always-on, qayta ulanish) uchun xavfsizlik
+    // to'ri. Eskirgan ma'lumotga ishonmaymiz: bloklashdan OLDIN obuna holati tarmoqdan qayta tekshiriladi.
+    // Xato / noma'lum holatda ULANAMIZ (fail-open). UI "Baribir ulanish" tanlovi: prefs `limit_bypass_link`.
+    // ===================================================================
+    private fun limitStateForLink(link: String?, timeoutMs: Int): SubLimit.State {
+        if (link == null) return SubLimit.State.OK
+        val ctx = applicationContext
+        val subs = com.nurvpn.app.storage.SubscriptionStore.load(ctx)
+        val servers = com.nurvpn.app.storage.ServerStore.load(ctx)
+        val sub = SubLimit.findSub(subs, servers, link) ?: return SubLimit.State.OK
+        var st = SubLimit.state(sub)
+        if (st != SubLimit.State.OK && SubLimit.refreshInfo(ctx, sub, timeoutMs)) {
+            com.nurvpn.app.storage.SubscriptionStore.save(ctx, subs)
+            st = SubLimit.state(sub)
+        }
+        return st
+    }
+
+    private fun postLimitNotice(text: String) {
+        try {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            val pi = PendingIntent.getActivity(this, 0,
+                Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+            nm.notify(NOTIF_ID + 1, NotificationCompat.Builder(this, CH_ID)
+                .setContentTitle(getString(R.string.nv_limit_title))
+                .setContentText(text)
+                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setContentIntent(pi)
+                .setAutoCancel(true)
+                .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+                .build())
+        } catch (_: Throwable) { }
+    }
+
+    /** connectLocked() bilan bir xil: intentda link yo'q bo'lsa (Always-on / Tile) - oxirgi tanlangan server. */
+    private fun resolveLink(src: Intent?): String? {
+        val prefs = getSharedPreferences("main", Context.MODE_PRIVATE)
+        var link = src?.getStringExtra(MainActivity.EXTRA_LINK)
+        if (link == null && src?.getStringExtra(MainActivity.EXTRA_AWG) == null &&
+            prefs.getString("protocol", MainActivity.PROTO_XRAY) != MainActivity.PROTO_AWG) {
+            link = prefs.getString("current_link", null)
+        }
+        return link
+    }
+
+    /** true - ulanish bekor qilindi (bildirishnoma + xato yuborildi). */
+    private fun limitBlocks(src: Intent?): Boolean {
+        try {
+            val link = resolveLink(src) ?: return false   // AWG / MASQUE: obuna yo'q
+            if (getSharedPreferences("main", Context.MODE_PRIVATE).getString("limit_bypass_link", null) == link) return false
+            val st = limitStateForLink(link, 6000)
+            if (st == SubLimit.State.OK) return false
+            val msg = getString(if (st == SubLimit.State.TRAFFIC) R.string.nv_notif_limit_traffic
+                                else R.string.nv_notif_limit_expired)
+            Log.w(TAG, "LIMIT: $st - ulanish bekor qilindi")
+            postLimitNotice(msg)
+            broadcast("error", msg)
+            if (sessionUp && blockTun != null) holdBlocked() else stopSelf()
+            return true
+        } catch (t: Throwable) {
+            Log.w(TAG, "limitBlocks: ${t.message}")
+            return false
+        }
+    }
+
+    // ===================================================================
+    // NV-SUB-07: limit tugagani sababli internet yo'q bo'lsa - obuna yangilanishini KUTAMIZ. Polling emas: kamayib
+    // boruvchi chastotada (5, 15, 30, 60 daqiqa), faqat xizmat tirik va limit holatida. Limit tiklansa - UI yangilanadi
+    // va tunnel AVTOMATIK qayta ulanadi (blok-birinchi tartibda).
+    // ===================================================================
+    private val limitRecheckMinutes = longArrayOf(5, 15, 30, 60)
+    @Volatile private var limitRecheckIdx = 0
+    @Volatile private var limitRecheckLink: String? = null
+    private val limitRecheckRunnable = Runnable { runLimitRecheck() }
+
+    private fun scheduleLimitRecheck(link: String?) {
+        if (link == null) return
+        limitRecheckLink = link
+        limitRecheckIdx = 0
+        networkRestartHandler.removeCallbacks(limitRecheckRunnable)
+        networkRestartHandler.postDelayed(limitRecheckRunnable, limitRecheckMinutes[0] * 60_000L)
+    }
+
+    private fun cancelLimitRecheck() {
+        limitRecheckLink = null
+        networkRestartHandler.removeCallbacks(limitRecheckRunnable)
+    }
+
+    private fun runLimitRecheck() {
+        val link = limitRecheckLink ?: return
+        Thread {
+            val st = try { limitStateForLink(link, 8000) } catch (_: Throwable) { SubLimit.State.EXPIRED }
+            if (limitRecheckLink == null) return@Thread          // bu orada bekor qilingan
+            if (st == SubLimit.State.OK) {
+                limitRecheckLink = null
+                Log.i(TAG, "LIMIT: obuna yangilandi - qayta ulanamiz")
+                updateNotification(getString(R.string.nv_notif_limit_renewed), withActions = true)
+                sendBroadcast(Intent(MainActivity.ACTION_BROADCAST).setPackage(packageName)
+                    .putExtra(MainActivity.EXTRA_STATE, "sub_info"))
+                scheduleNetworkRestart(1000L)
+            } else if (limitRecheckIdx + 1 < limitRecheckMinutes.size) {
+                limitRecheckIdx++
+                networkRestartHandler.postDelayed(limitRecheckRunnable, limitRecheckMinutes[limitRecheckIdx] * 60_000L)
+            }
+        }.apply { name = "NurVPN-limitwait"; isDaemon = true }.start()
+    }
+
     private fun hideForeground() {
         try {
-            if (Build.VERSION.SDK_INT >= 24) {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-            } else {
-                @Suppress("DEPRECATION")
-                stopForeground(true)
-            }
+            stopForeground(STOP_FOREGROUND_REMOVE)   // minSdk 24: eski stopForeground(true) shoxi kerak emas
         } catch (t: Throwable) {
             Log.w(TAG, "stopForeground xato: ${t.message}")
         }
@@ -1498,6 +1705,9 @@ class NurVpnService : VpnService() {
             lastConfigJson = cfgJson
             srv.startOrReloadService(cfgJson, io.nekohasekai.libbox.OverrideOptions())
             Log.i(TAG, "startOrReloadService OK")
+            if (tun == null) {
+                throw Exception("TUN yaratilmadi: Split Tunneling va Kill Switch ziddiyati bo'lishi mumkin.")
+            }
 
             // Shu orada STOP / yangi START kelgan bo'lsa — holatni "connected" qilmaymiz
             if (opSeq.get() != my) {
@@ -1511,17 +1721,23 @@ class NurVpnService : VpnService() {
             }
             // ★ C5: tunnel TIKLANDI — kill-switch blokini ochamiz.
             applyKillSwitch(true)
+            sessionUp = true   // NV-KS-02
+            holdRetryCount.set(0)
+            networkRestartHandler.removeCallbacks(holdRetryRunnable)
             broadcast("connected")
+            startHealthWatch() // NV-KS-06
             updateNotification(getString(R.string.notif_connected), withActions = true)
         } catch (t: Throwable) {
             Log.e(TAG, "connect fail", t)
             com.nurvpn.app.core.LogBuffer.add("ERROR: ${t.message}")
             // ★ C5: ulanish muvaffaqiyatsiz — tunnel YO'Q, bloklaymiz.
-            applyKillSwitch(false)
-            cleanup()
+            if (sessionUp) applyKillSwitch(false)   // NV-KS-02: seans bor edi - bloklaymiz
+            cleanup(keepBlock = true)
             if (opSeq.get() == my) {
-                broadcast("error", t.message ?: "noma'lum xato")
-                stopSelf()
+                val held = sessionUp && blockTun != null
+                // avto-qayta urinishlarda har safar "Xato" toast'i chiqmasin (faqat birinchi uzilishda)
+                if (!(held && holdRetryCount.get() > 0)) broadcast("error", t.message ?: "noma'lum xato")
+                if (held) holdBlocked() else stopSelf()
             }
         }
     }
@@ -1576,16 +1792,19 @@ class NurVpnService : VpnService() {
         }
     }
 
-    private fun cleanup() {
+    private fun cleanup(keepBlock: Boolean = false) {
+        stopHealthWatch()   // NV-KS-06
+        cancelLimitRecheck()   // NV-SUB-07
         // ★ FIX122-LOOP: keyingi ulanishda baseline qayta yozilsin
         resetNetworkBaseline()
         runCatching { server?.closeService() }
         runCatching { server?.close() }
         runCatching { tun?.close() }
-        runCatching { blockTun?.close() }
+        // NV-KS-02: qayta ulanish oqimlarida bloklovchi TUN yopilmaydi - yangi TUN uni o'zi almashtiradi
+        if (!keepBlock) runCatching { blockTun?.close() }
         server = null
         tun = null
-        blockTun = null
+        if (!keepBlock) blockTun = null
         // Kesh va vaqtinchalik fayllarni tozalash
         try {
             val workDir = java.io.File(filesDir, "work")
@@ -1603,10 +1822,11 @@ class NurVpnService : VpnService() {
 
     override fun onDestroy() {
         opSeq.incrementAndGet()
+        sessionUp = false   // NV-KS-02
         networkRestartHandler.removeCallbacksAndMessages(null)
         hideForeground()
         // Og'ir yopish ishi asosiy oqimda emas
-        Thread { synchronized(lifecycleLock) { cleanup() } }.start()
+        Thread { try { synchronized(lifecycleLock) { cleanup() } } catch (t: Throwable) { android.util.Log.e("NurVPN-THREAD", "Thread xatosi: ${t.message}", t) } }.start()
         // Xato bildirilgan bo'lsa, uni "disconnected" bilan bosib yubormaymiz
         if (lastState != "error" && lastState != "disconnected") {
             broadcast("disconnected")
@@ -1620,9 +1840,12 @@ class NurVpnService : VpnService() {
         // ★ C5: kill-switch yoqilgan bo'lsa — trafikni bloklaymiz
         applyKillSwitch(false)
         broadcast("disconnected")
-        Thread {
+        Thread { try {
             synchronized(lifecycleLock) { cleanup() }
             stopSelf()
+        } catch (t: Throwable) {
+            android.util.Log.e("NurVPN-THREAD", "to'xtatish oqimi xatosi: ${t.message}", t); try { stopSelf() } catch (_: Throwable) { }
+        }
         }.start()
     }
 }

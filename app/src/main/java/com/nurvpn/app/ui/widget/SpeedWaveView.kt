@@ -1,6 +1,9 @@
 package com.nurvpn.app.ui.widget
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,6 +13,7 @@ import android.graphics.PorterDuffXfermode
 import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.SweepGradient
+import android.os.PowerManager
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.util.Log
@@ -47,6 +51,9 @@ class SpeedWaveView @JvmOverloads constructor(
 
         private const val MAX_SPEED_DEFAULT = 100L * 1024L
         private const val AUTO_DISCONNECT_FRAMES = 600  // 10 sekund @ 60fps
+        // NV-BATT-01: kadr oralig'i. 33 ms = ~30 fps, quvvat tejash rejimida 66 ms = ~15 fps.
+        private const val FRAME_MS_NORMAL = 33L
+        private const val FRAME_MS_POWER_SAVE = 66L
         private const val SPEED_THRESHOLD = 200L
 
         private const val COLOR_BG_CENTER = 0xFF14281A.toInt()
@@ -74,6 +81,21 @@ class SpeedWaveView @JvmOverloads constructor(
     private var running = false
     private var animationEnabled = false
     private var windowVisible = true
+
+    // NV-BATT-01: ekran o'chganda va quvvat tejash rejimida animatsiyani majburan boshqarish
+    private var screenOn = true
+    private var powerSave = false
+    private var powerReceiverRegistered = false
+    private val powerReceiver = object : BroadcastReceiver() {
+        override fun onReceive(c: Context?, i: Intent?) {
+            when (i?.action) {
+                Intent.ACTION_SCREEN_OFF -> screenOn = false
+                Intent.ACTION_SCREEN_ON -> screenOn = true
+                PowerManager.ACTION_POWER_SAVE_MODE_CHANGED -> readPowerState()
+            }
+            syncAnimation()
+        }
+    }
 
     // ═══ Geometry ═══
     private var cx = 0f; private var cy = 0f; private var radius = 0f
@@ -200,10 +222,10 @@ class SpeedWaveView @JvmOverloads constructor(
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
-            if (!running || !animationEnabled) return
+            if (!running || !animationEnabled || !screenOn) return
             val dt = if (lastFrameNanos == 0L) 1f / 60f
                      else ((frameTimeNanos - lastFrameNanos) / 1_000_000_000f)
-                         .coerceIn(0.008f, 0.05f)
+                         .coerceIn(0.008f, 0.1f)
             lastFrameNanos = frameTimeNanos
             updateAnimation(dt)
             invalidate()
@@ -220,8 +242,8 @@ class SpeedWaveView @JvmOverloads constructor(
                         "ratio=${"%.2f".format(ratio)} connected=$connected")
                 }
             }
-            if (running && animationEnabled && isAttachedToWindow && isShown && windowVisible) {
-                choreographer.postFrameCallback(this)
+            if (running && animationEnabled && isAttachedToWindow && isShown && windowVisible && screenOn) {
+                postNextFrame(this)   // NV-BATT-01
             }
         }
     }
@@ -231,11 +253,53 @@ class SpeedWaveView @JvmOverloads constructor(
         super.onAttachedToWindow()
         Log.d(TAG, "onAttached connected=$connected")
         animationEnabled = true
+        registerPowerReceiver()          // NV-BATT-01
         syncAnimation()
     }
     override fun onDetachedFromWindow() {
         stopAnimation()
+        unregisterPowerReceiver()        // NV-BATT-01
         super.onDetachedFromWindow()
+    }
+
+    // NV-BATT-01: === Ekran / quvvat holati ===
+    private fun readPowerState() {
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            screenOn = pm?.isInteractive ?: true
+            powerSave = pm?.isPowerSaveMode ?: false
+        } catch (_: Throwable) { }
+    }
+
+    private fun registerPowerReceiver() {
+        if (powerReceiverRegistered) return
+        readPowerState()
+        try {
+            val f = IntentFilter().apply {
+                addAction(Intent.ACTION_SCREEN_OFF)
+                addAction(Intent.ACTION_SCREEN_ON)
+                addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
+            }
+            androidx.core.content.ContextCompat.registerReceiver(
+                context.applicationContext, powerReceiver, f,
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+            powerReceiverRegistered = true
+        } catch (t: Throwable) {
+            Log.w(TAG, "registerPowerReceiver: ${t.message}")
+        }
+    }
+
+    private fun unregisterPowerReceiver() {
+        if (!powerReceiverRegistered) return
+        try { context.applicationContext.unregisterReceiver(powerReceiver) } catch (_: Throwable) { }
+        powerReceiverRegistered = false
+    }
+
+    /** NV-BATT-01: keyingi kadrni ~30 fps (quvvat tejashda ~15 fps) chastotada rejalashtirish. */
+    private fun postNextFrame(cb: Choreographer.FrameCallback) {
+        val delay = (if (powerSave) FRAME_MS_POWER_SAVE else FRAME_MS_NORMAL) - 4L
+        if (delay > 0L) choreographer.postFrameCallbackDelayed(cb, delay)
+        else choreographer.postFrameCallback(cb)
     }
     
     override fun onVisibilityChanged(changedView: View, visibility: Int) {
@@ -250,7 +314,7 @@ class SpeedWaveView @JvmOverloads constructor(
     }
     
     private fun syncAnimation() {
-        val shouldRun = animationEnabled && isAttachedToWindow && isShown && windowVisible
+        val shouldRun = animationEnabled && isAttachedToWindow && isShown && windowVisible && screenOn
         if (shouldRun) startAnimation() else stopAnimation()
     }
     
@@ -294,9 +358,6 @@ class SpeedWaveView @JvmOverloads constructor(
             }
         }
         syncAnimation()
-    }
-    fun setMaxSpeed(bytesPerSec: Long) {
-        maxSpeed = bytesPerSec.coerceAtLeast(1L).toFloat()
     }
 
     // ═══ Layout ═══
@@ -390,7 +451,7 @@ class SpeedWaveView @JvmOverloads constructor(
         currentSpeed += (targetSpeed - currentSpeed) * (1f - exp(-dt * 5.5f))
 
         if (connected && currentSpeed < SPEED_THRESHOLD) {
-            zeroSpeedFrames++
+            zeroSpeedFrames += (dt * 60f + 0.5f).toInt().coerceAtLeast(1)   // NV-BATT-01: 10 s kadr chastotasiga bog'liq emas
             if (zeroSpeedFrames > AUTO_DISCONNECT_FRAMES) {
                 connected = false
                 zeroSpeedFrames = 0

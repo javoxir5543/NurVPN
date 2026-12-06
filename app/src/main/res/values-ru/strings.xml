@@ -483,4 +483,18 @@
     <string name="os_amnezia_6_name">AmneziaWG 6</string>
     <string name="os_amnezia_6_desc">ClashWARP 22 #3 — 162.159.192.1</string>
     <string name="kill_switch_partial_warning">Always-on включён, но "Блокировать подключения без VPN" НЕ включено — при обрыве VPN ваш IP будет виден. Включите в настройках.</string>
+    <string name="nv_notif_ks_blocked">NurVPN • Kill-switch: трафик заблокирован</string>
+    <string name="nv_notif_no_internet">NurVPN • Подключено, но нет интернета</string>
+    <string name="nv_limit_title">Лимит подписки исчерпан</string>
+    <string name="nv_limit_msg_traffic">%1$s: лимит трафика исчерпан (%2$s / %3$s). Сервер провайдера всё равно отключит трафик, поэтому подключение заблокировано.</string>
+    <string name="nv_limit_msg_expired">%1$s: срок подписки истёк (%2$s). Сервер провайдера отклонит подключение, поэтому оно заблокировано.</string>
+    <string name="nv_limit_btn_recheck">Проверить снова</string>
+    <string name="nv_limit_btn_anyway">Всё равно подключиться</string>
+    <string name="nv_limit_btn_close">Закрыть</string>
+    <string name="nv_limit_checking">Проверка статуса подписки…</string>
+    <string name="nv_limit_traffic_short">Трафик исчерпан</string>
+    <string name="nv_notif_limit_traffic">NurVPN • Лимит трафика исчерпан</string>
+    <string name="nv_notif_limit_expired">NurVPN • Срок подписки истёк</string>
+    <string name="nv_notif_limit_renewed">NurVPN • Подписка обновлена, переподключение</string>
+    <string name="nv_sub_renewed">Подписка обновлена: %1$s. Можно подключаться.</string>
 </resources>

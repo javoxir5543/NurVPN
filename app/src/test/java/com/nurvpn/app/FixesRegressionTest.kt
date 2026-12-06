@@ -192,14 +192,13 @@ class FixesRegressionTest {
     }
 
     @Test
-    fun `fix7 - dnsLeakProtect YOQILGANda bootstrap ham proxy orqali`() {
+    fun `fix7 - dnsLeakProtect YOQILGANda bootstrap direct`() {
         val cfg = SingBoxConfig.buildFullConfig(
             link, "1.1.1.1", "", false, ctx, dnsLeakProtect = true)
         val d = dnsServers(cfg)["dns-direct"]
         assertNotNull("dns-direct yo'q", d)
-        assertEquals(
-            "⚠️ DNS LEAK: bootstrap DNS to'g'ridan-to'g'ri ketyapti!",
-            "proxy", d!!.optString("detour"))
+        assertTrue("dns-direct detour bo'lmasligi kerak (chicken-and-egg oldini olish uchun)",
+            d!!.optString("detour").isEmpty())
     }
 
     @Test
@@ -253,7 +252,7 @@ class FixesRegressionTest {
     @Test
     fun `fix7 - default dnsLeakProtect XAVFSIZ (true)`() {
         val cfg = SingBoxConfig.buildFullConfig(link, "1.1.1.1", "", false, ctx)
-        assertEquals("proxy",
-            dnsServers(cfg)["dns-direct"]!!.optString("detour"))
+        assertTrue("dns-direct detour bo'lmasligi kerak",
+            dnsServers(cfg)["dns-direct"]!!.optString("detour").isEmpty())
     }
 }

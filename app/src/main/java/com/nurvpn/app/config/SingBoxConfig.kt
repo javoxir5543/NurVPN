@@ -971,14 +971,6 @@ object SingBoxConfig {
         return true
     }
 
-    fun awgOutbound(rawConf: String): JSONObject {
-        if (isMasqueConf(rawConf)) {
-            Log.i(TAG, "MASQUE detected in awgOutbound")
-            return parseMasque(rawConf, false)
-        }
-        return parseAwg(rawConf, false).endpoint
-    }
-
     // ═══════════════════════════════════════════════════════════
     // MASQUE (Cloudflare WARP CONNECT-IP, RFC 9484)
     // ═══════════════════════════════════════════════════════════
@@ -1202,11 +1194,13 @@ object SingBoxConfig {
                 .put("server", remoteDns).put("detour", "proxy"))
             .put(JSONObject()
                 .put("type", "udp").put("tag", "dns-direct")
-                .put("server", BOOTSTRAP_DNS)
-                // ★ TUZATISH #7: DNS leak himoyasi ON bo'lsa bootstrap ham
-                //   proxy orqali ketadi. Avval bu sozlama faqat VpnService
-                //   route'larida ishlatilib, config'ga yetib bormasdi.
-                .apply { if (dnsLeakProtect) put("detour", "proxy") })
+                .put("server", BOOTSTRAP_DNS))
+        // NV-LEAK-02: bootstrap DNS HECH QACHON proxy orqali ketmaydi.
+        //   Proxy server domenini hal qilish uchun proxy ulangan bo'lishi kerak, proxy'ni ulash
+        //   uchun esa server domeni kerak -> `detour: proxy` aylanma bog'liqlik hosil qilardi
+        //   (domenli serverlar ulanmasdi; standart sozlama - DNS leak himoyasi YOQILGAN).
+        //   Ilovalarning BARCHA DNS so'rovlari baribir hijack-dns -> `dns-remote` (proxy ichidan).
+        Log.i(TAG, "bootstrap DNS: to'g'ridan-to'g'ri (dnsLeakProtect=$dnsLeakProtect; ilova DNS'lari proxy ichidan)")
         val dnsRules = JSONArray()
         // Server domeni HAR DOIM avval (VPN'siz) hal qilinadi
         if (!serverHost.isNullOrEmpty() && !isIpAddress(serverHost)) {
@@ -1298,6 +1292,15 @@ object SingBoxConfig {
             }
         }
         rules.put(JSONObject().put("ip_is_private", true).put("outbound", "direct"))
+        // NV-LEAK-02: tunnelda IPv6 yo'q bo'lsa (IPv6 bloklangan yoki config'da v6 manzil yo'q),
+        //   IPv6 manzilga to'g'ridan-to'g'ri ulanishlar (literal IP, HTTPS/SVCB ipv6hint) proxy'ga
+        //   o'tib "missing IPv6 local address" bilan osilib qolardi yoki proxy'ning IPv6 manzili
+        //   bilan chiqib ketardi. Endi ular darhol rad etiladi - ilova IPv4'ga o'tadi.
+        if (!tunV6) {
+            rules.put(JSONObject()
+                .put("ip_cidr", JSONArray().put("::/0"))
+                .put("action", "reject"))
+        }
         // ★ IPv6 reject endi kerak emas — MASQUE IPv6 ni o'tkazadi.
         // ═══ FAQAT YouTube uchun QUIC bloklash ═══
         rules.put(JSONObject()

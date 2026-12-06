@@ -86,11 +86,7 @@ class NurVpnTileService : TileService() {
                         putExtra("protocol", MainActivity.PROTO_XRAY)
                     }
                 }
-                if (Build.VERSION.SDK_INT >= 26) {
-                    startForegroundService(i)
-                } else {
-                    startService(i)
-                }
+                try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i) } catch (t: Throwable) { android.util.Log.e("NurVPN", "servisni ishga tushirish rad etildi: ${t.message}", t) }
             } else {
                 // Config yo'q — MainActivity'ni ochish (server tanlash kerak)
                 android.util.Log.i("NurVPN-Tile",

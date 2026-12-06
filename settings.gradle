@@ -10,7 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        maven { url 'https://jitpack.io' }
+        // NV-DEPS-01: jitpack.io olib tashlandi (hech bir bog'liqlik undan kelmaydi; F-Droid uchun ham toza)
     }
 }
 rootProject.name = "NurVPN"

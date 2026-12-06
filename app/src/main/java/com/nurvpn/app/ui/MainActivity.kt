@@ -109,6 +109,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         super.onCreate(savedInstanceState)
+        // NV-LEAK-09: FAQAT debug build'da - asosiy oqimdagi disk / tarmoq ishi (ANR xavfi) va Activity /
+        // receiver / yopilmagan oqim oqishlarini LOGGA yozadi (jarayonni to'xtatmaydi). Ko'rish: adb logcat -s StrictMode
+        if ((applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            android.os.StrictMode.setThreadPolicy(android.os.StrictMode.ThreadPolicy.Builder()
+                .detectDiskReads().detectDiskWrites().detectNetwork().penaltyLog().build())
+            android.os.StrictMode.setVmPolicy(android.os.StrictMode.VmPolicy.Builder()
+                .detectActivityLeaks().detectLeakedClosableObjects().detectLeakedRegistrationObjects()
+                .penaltyLog().build())
+        }
         // ═══════════════════════════════════════════════════════════════
         //  ★ FIX133-STARTUP: BOSQICHMA-BOSQICH VAQT O'LCHOVI
         //
@@ -359,10 +368,27 @@ class MainActivity : AppCompatActivity() {
                             getString(R.string.toast_error_prefix, intent.getStringExtra(EXTRA_ERR)),
                             Toast.LENGTH_LONG).show()
                     }
+                    "sub_info" -> {
+                        // NV-SUB-07: xizmat obuna limitini yangiladi - xotiradagi nusxalarga ko'chiramiz
+                        try {
+                            val fresh = com.nurvpn.app.storage.SubscriptionStore.load(this@MainActivity)
+                            for (f in fresh) subscriptions.find { it.id == f.id }?.let {
+                                it.trafficUsed = f.trafficUsed
+                                it.trafficTotal = f.trafficTotal
+                                it.expireAt = f.expireAt
+                            }
+                        } catch (_: Throwable) { }
+                        (serversFragment as? ServersFragment)?.refresh()
+                    }
                 }
                 // ★ TUZATISH #12: broadcast keldi — UI flag'ini ochamiz
                 endStateUpdate()
-                refreshHome()
+                // NV-BATT-01: ilova fonda (STARTED emas) bo'lsa UI'ni qayta chizmaymiz;
+                // HomeFragment.onResume() qaytganda o'zi refresh() qiladi.
+                if (this@MainActivity.lifecycle.currentState
+                        .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+                    refreshHome()
+                }
             }
         }
 
@@ -385,25 +411,13 @@ class MainActivity : AppCompatActivity() {
         __t = System.currentTimeMillis()
         if (savedInstanceState == null) switchTab(TAB_HOME)
 
-        // ★ v1.13: Ochiq manbalarni 24 soatda avtomatik yangilash.
-        // `KEEP` policy — bir marta rejalashtiriladi.
-        com.nurvpn.app.worker.OpenSourcesRefreshWorker.schedule(this)
+        // NV-DEPS-01: orqa fondagi 24 soatlik "ochiq manbalar" yangilash olib tashlandi (u natijani
+        // hech qayerga yozmasdi). Obunalar ilova ochilganda autoLoadPendingSubscriptions() bilan yangilanadi.
         android.util.Log.i("NurVPN-PERF",
             "onCreate[9] switchTab(TAB_HOME): ${System.currentTimeMillis() - __t}ms")
 
         // Ochiq manbalar o'zgarganda barcha tablarni yangilash
         // (settings'dan chaqiriladi)
-    }
-
-    /** Barcha fragmentlarni yangilash. */
-    fun refreshAllTabs() {
-        subscriptions = SubscriptionStore.load(this)
-        for (f in supportFragmentManager.fragments) {
-            when (f) {
-                is HomeFragment -> try { f.refreshSubscriptions() } catch (_: Throwable) {}
-                is ServersFragment -> try { f.refreshServers() } catch (_: Throwable) {}
-            }
-        }
     }
 
     // ═══════════════════════════════════════════════════════════════════
@@ -459,32 +473,6 @@ class MainActivity : AppCompatActivity() {
     private val refreshQueue = ArrayDeque<String>()
     private var refreshRunning = false
     private val refreshHandler = android.os.Handler(android.os.Looper.getMainLooper())
-
-    /** Ochiq manba yoqilganda navbatga qo'shish (2s interval bilan). */
-    fun enqueueRefresh(subId: String) {
-        if (refreshQueue.contains(subId)) {
-            android.util.Log.i("NurVPN-REFRESH", "enqueue: $subId allaqachon navbatda")
-            return
-        }
-        refreshQueue.addLast(subId)
-        android.util.Log.i("NurVPN-REFRESH", "enqueue: $subId, navbat=${refreshQueue.size}")
-        if (!refreshRunning) runNextRefresh()
-    }
-
-    private fun runNextRefresh() {
-        val subId = refreshQueue.removeFirstOrNull() ?: run {
-            refreshRunning = false
-            return
-        }
-        refreshRunning = true
-        val f = supportFragmentManager.findFragmentByTag("tab_home") as? HomeFragment
-        if (f != null && f.isAdded) {
-            f.refreshOneSub(subId)
-        } else {
-            android.util.Log.w("NurVPN-REFRESH", "HomeFragment topilmadi, skip: $subId")
-        }
-        refreshHandler.postDelayed({ runNextRefresh() }, 2000L)
-    }
 
     fun switchToTab(index: Int) {
         val bottom = findViewById<com.google.android.material.bottomnavigation
@@ -639,6 +627,8 @@ class MainActivity : AppCompatActivity() {
     fun selectServer(s: ServerItem) {
         android.util.Log.i("NurVPN-SELECT",
             "selectServer: ${s.displayName()}, isRunning=$isRunning, current=${currentServer?.displayName()}")
+        val prevServer = currentServer   // NV-SUB-03: rad etilsa qaytish uchun
+        val prevProtocol = protocol
         val changed = currentServer?.link != s.link || protocol != PROTO_XRAY
         currentServer = s
         protocol = PROTO_XRAY
@@ -648,7 +638,10 @@ class MainActivity : AppCompatActivity() {
             .apply()
         // VPN ishlab turgan bo'lsa va server o'zgargan bo'lsa — qayta ulanamiz
         if (isRunning && changed) {
-            restartVpn(getString(R.string.reason_new_server, s.displayName()))
+            // NV-SUB-03: limit tugagan obunaning serveriga o'tishdan oldin tekshiramiz
+            withLimitCheck(s, onDenied = { revertSelection(prevServer, prevProtocol) }) {
+                restartVpn(getString(R.string.reason_new_server, s.displayName()))
+            }
         }
     }
 
@@ -731,6 +724,30 @@ class MainActivity : AppCompatActivity() {
         android.util.Log.i("NurVPN-DBG", "restartVpn[$myGen]: $reason")
         Toast.makeText(this, getString(R.string.toast_reconnecting, reason), Toast.LENGTH_SHORT).show()
 
+        // NV-KS-04: Kill-switch YONIQ bo'lsa STOP + 2.5 s + START (3-4 s REAL IP ochiq) o'rniga
+        // BITTA START: xizmat avval trafikni bloklaydi, keyin tunnelni almashtiradi - bo'shliq yo'q.
+        if (com.nurvpn.app.storage.KillSwitchStore.isEnabled(this)) {
+            isRunning = false
+            connectStart = System.currentTimeMillis()
+            val sk = Intent(this, NurVpnService::class.java)
+            sk.putExtra(EXTRA_FORCE, true)
+            sk.putExtra("generation", myGen)
+            if (PROTO_AWG == protocol) {
+                currentAWG?.let {
+                    sk.putExtra(EXTRA_AWG, it.rawConf)
+                    sk.putExtra(EXTRA_NAME, it.name ?: "AWG")
+                }
+            } else {
+                currentServer?.let {
+                    sk.putExtra(EXTRA_LINK, it.link)
+                    sk.putExtra(EXTRA_NAME, it.displayName())
+                }
+            }
+            sk.putExtra("protocol", protocol)
+            safeStart(sk)
+            return
+        }
+
         val si = Intent(this, NurVpnService::class.java)
         si.putExtra(EXTRA_STOP, true)
         si.putExtra(EXTRA_FORCE, true)
@@ -764,12 +781,16 @@ class MainActivity : AppCompatActivity() {
                 }
             }
             si2.putExtra("protocol", protocol)
-            if (Build.VERSION.SDK_INT >= 26) startForegroundService(si2)
-            else startService(si2)
+            safeStart(si2)
         }, 2500)
     }
 
     fun startVpn() {
+        // NV-SUB-03: limit tugagan obunaga ulanmaymiz (avval holat tarmoqdan qayta tekshiriladi)
+        withLimitCheck(currentServer) { startVpnChecked() }
+    }
+
+    private fun startVpnChecked() {
         if (Build.VERSION.SDK_INT >= 33 &&
             androidx.core.content.ContextCompat.checkSelfPermission(
                 this, android.Manifest.permission.POST_NOTIFICATIONS)
@@ -786,6 +807,127 @@ class MainActivity : AppCompatActivity() {
             return
         }
         doStartVpn()
+    }
+
+    // ===================================================================
+    // NV-SUB-03: obuna limiti (trafik / muddat). Limit tugagan obunaning serveriga ulanmaymiz - provayder
+    // serveri baribir trafikni uzadi. Saqlangan ma'lumot ESKIRGAN bo'lishi mumkin (obuna yangilangan),
+    // shuning uchun bloklashdan OLDIN obuna holati tarmoqdan qayta tekshiriladi.
+    // ===================================================================
+    // ===================================================================
+    // NV-SUB-07: obuna yangilanishini AVTOMATIK sezish. Fon polling'i YO'Q: faqat ilova ochilganda
+    // (HomeFragment.onResume), header-only va har obuna uchun cheklangan tezlikda
+    // (limiti tugagan - 10 daqiqada, qolganlari - 3 soatda bir marta).
+    // ===================================================================
+    @Volatile private var infoRefreshing = false
+
+    fun refreshSubInfoIfStale() {
+        if (infoRefreshing || subscriptions.isEmpty()) return
+        infoRefreshing = true
+        val app = applicationContext
+        Thread {
+            var res: com.nurvpn.app.core.SubLimit.Refresh? = null
+            try {
+                res = com.nurvpn.app.core.SubLimit.refreshStale(app, subscriptions)
+            } catch (_: Throwable) { }
+            infoRefreshing = false
+            val r = res
+            if (r != null && r.changed > 0) runOnUiThread { onSubInfoChanged(r.renewed) }
+        }.apply { name = "NurVPN-subinfo"; isDaemon = true }.start()
+    }
+
+    /** Obuna ma'lumoti o'zgardi: saqlaymiz, UI ni yangilaymiz, limiti qaytgan obunalar haqida xabar beramiz. */
+    fun onSubInfoChanged(renewed: List<String> = emptyList()) {
+        if (isFinishing || isDestroyed) return
+        com.nurvpn.app.storage.SubscriptionStore.save(this, subscriptions)
+        refreshHome()
+        (serversFragment as? ServersFragment)?.refresh()
+        if (renewed.isNotEmpty()) {
+            Toast.makeText(this, getString(R.string.nv_sub_renewed, renewed.joinToString(", ")),
+                Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun withLimitCheck(s: ServerItem?, onDenied: (() -> Unit)? = null, proceed: () -> Unit) {
+        val sub = if (s == null || protocol != PROTO_XRAY) null
+                  else com.nurvpn.app.core.SubLimit.findSub(subscriptions, servers, s.link)
+        if (s == null || sub == null ||
+            com.nurvpn.app.core.SubLimit.state(sub) == com.nurvpn.app.core.SubLimit.State.OK ||
+            prefs.getString("limit_bypass_link", null) == s.link) {
+            proceed()
+            return
+        }
+        Toast.makeText(this, R.string.nv_limit_checking, Toast.LENGTH_SHORT).show()
+        val app = applicationContext
+        Thread { try {
+            val got = com.nurvpn.app.core.SubLimit.refreshInfo(app, sub)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (got) com.nurvpn.app.storage.SubscriptionStore.save(this, subscriptions)
+                refreshHome()
+                val st = com.nurvpn.app.core.SubLimit.state(sub)
+                if (st == com.nurvpn.app.core.SubLimit.State.OK) {
+                    proceed()
+                    return@runOnUiThread
+                }
+                var handled = false
+                showLimitDialog(sub, st,
+                    onRecheck = { handled = true; withLimitCheck(s, onDenied, proceed) },
+                    onAnyway = {
+                        handled = true
+                        prefs.edit().putString("limit_bypass_link", s.link).apply()
+                        proceed()
+                    },
+                    onClosed = { if (!handled) onDenied?.invoke() })
+            }
+        } catch (t: Throwable) {
+            android.util.Log.e("NurVPN-THREAD", "Thread xatosi: ${t.message}", t)
+        }
+        }.apply { name = "NurVPN-limit"; isDaemon = true }.start()
+    }
+
+    /** Server almashtirish rad etilsa - oldingi tanlovga qaytamiz. */
+    private fun revertSelection(prev: ServerItem?, prevProto: String) {
+        currentServer = prev
+        protocol = prevProto
+        prefs.edit().putString("current_link", prev?.link ?: "").putString("protocol", prevProto).apply()
+        refreshHome()
+    }
+
+    fun showLimitDialog(sub: Subscription?, st: com.nurvpn.app.core.SubLimit.State,
+                        onRecheck: (() -> Unit)? = null, onAnyway: (() -> Unit)? = null,
+                        onClosed: (() -> Unit)? = null) {
+        if (isFinishing || isDestroyed) return
+        val name = sub?.name ?: ""
+        val msg = when (st) {
+            com.nurvpn.app.core.SubLimit.State.TRAFFIC -> getString(R.string.nv_limit_msg_traffic, name,
+                android.text.format.Formatter.formatFileSize(this, sub?.trafficUsed ?: 0L),
+                android.text.format.Formatter.formatFileSize(this, sub?.trafficTotal ?: 0L))
+            com.nurvpn.app.core.SubLimit.State.EXPIRED -> getString(R.string.nv_limit_msg_expired, name,
+                java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                    .format(java.util.Date(sub?.expireAt ?: 0L)))
+            else -> ""
+        }
+        val b = androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(R.string.nv_limit_title)
+            .setMessage(msg)
+            .setNegativeButton(R.string.nv_limit_btn_close, null)
+            .setOnDismissListener { onClosed?.invoke() }
+        if (onRecheck != null) b.setNeutralButton(R.string.nv_limit_btn_recheck) { _, _ -> onRecheck() }
+        if (onAnyway != null) b.setPositiveButton(R.string.nv_limit_btn_anyway) { _, _ -> onAnyway() }
+        b.show()
+    }
+
+    /** NV-ERR-01: Android 12+ da ilova fonda bo'lsa startForegroundService() ForegroundServiceStartNotAllowedException
+     *  tashlaydi (masalan, server almashtirishdagi kechiktirilgan START) - ilova yopilib qolmasin. */
+    private fun safeStart(i: Intent) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
+        } catch (t: Throwable) {
+            android.util.Log.e("NurVPN", "servisni ishga tushirish rad etildi: ${t.message}", t)
+            Toast.makeText(this, getString(R.string.toast_error_prefix,
+                t.message ?: t.javaClass.simpleName), Toast.LENGTH_LONG).show()
+        }
     }
 
     private fun doStartVpn() {
@@ -805,8 +947,7 @@ class MainActivity : AppCompatActivity() {
             i.putExtra(EXTRA_LINK, s.link)
             i.putExtra(EXTRA_NAME, s.displayName())
         }
-        if (Build.VERSION.SDK_INT >= 26) startForegroundService(i)
-        else startService(i)
+        safeStart(i)
     }
 
     fun stopVpn() {
@@ -888,6 +1029,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        // NV-BATT-01: kutilayotgan Handler vazifalari Activity'ni xotirada ushlab qolmasin
+        refreshHandler.removeCallbacksAndMessages(null)
+        mainHandler.removeCallbacksAndMessages(null)
+        restartHandler.removeCallbacksAndMessages(null)
         try {
             stateReceiver?.let { unregisterReceiver(it) }
         } catch (ignored: Throwable) {}

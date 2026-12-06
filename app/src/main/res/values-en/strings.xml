@@ -483,4 +483,18 @@
     <string name="os_amnezia_6_name">AmneziaWG 6</string>
     <string name="os_amnezia_6_desc">ClashWARP 22 #3 — 162.159.192.1</string>
     <string name="kill_switch_partial_warning">Always-on is enabled, but "Block connections without VPN" is NOT — your IP will leak if the VPN drops. Enable it in settings.</string>
+    <string name="nv_notif_ks_blocked">NurVPN • Kill-switch: traffic blocked</string>
+    <string name="nv_notif_no_internet">NurVPN • Connected, but no internet</string>
+    <string name="nv_limit_title">Subscription limit reached</string>
+    <string name="nv_limit_msg_traffic">%1$s: traffic limit reached (%2$s / %3$s). The provider\'s server will cut the traffic, so the connection was blocked.</string>
+    <string name="nv_limit_msg_expired">%1$s: the subscription expired on %2$s. The provider\'s server will refuse the connection, so it was blocked.</string>
+    <string name="nv_limit_btn_recheck">Check again</string>
+    <string name="nv_limit_btn_anyway">Connect anyway</string>
+    <string name="nv_limit_btn_close">Close</string>
+    <string name="nv_limit_checking">Checking subscription status…</string>
+    <string name="nv_limit_traffic_short">Traffic used up</string>
+    <string name="nv_notif_limit_traffic">NurVPN • Traffic limit reached</string>
+    <string name="nv_notif_limit_expired">NurVPN • Subscription expired</string>
+    <string name="nv_notif_limit_renewed">NurVPN • Subscription renewed, reconnecting</string>
+    <string name="nv_sub_renewed">Subscription renewed: %1$s. You can connect now.</string>
 </resources>

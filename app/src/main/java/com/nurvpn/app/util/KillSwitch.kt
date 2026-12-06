@@ -1,7 +1,6 @@
 package com.nurvpn.app.util
 
 import android.content.Context
-import android.os.Build
 import android.provider.Settings
 
 /**
@@ -59,15 +58,6 @@ object KillSwitch {
         }
 
     /**
-     * ⚠️ ESKI nom — moslik uchun qoldirilgan.
-     * Android 13 da `always_on_vpn_app` null bo'lgani uchun
-     * YOLG'ON `false` qaytarishi mumkin. Yangi kodda `isLockdown()`
-     * yoki `isFullyEnabled()` ishlatilsin.
-     */
-    @Deprecated("Ishonchsiz — o'rniga isFullyEnabled() ishlatilsin", ReplaceWith("isFullyEnabled"))
-    fun isAlwaysOn(ctx: Context): Boolean = isThisAppSelected(ctx)
-
-    /**
      * "Block connections without VPN" (lockdown) yoqilganmi?
      * Bu — HAQIQIY kill-switch: VPN uzilsa internet butunlay bloklanadi.
      */
@@ -123,9 +113,7 @@ object KillSwitch {
      */
     fun openSettings(ctx: Context): Boolean {
         val candidates = buildList {
-            if (Build.VERSION.SDK_INT >= 24) {
-                add(android.content.Intent(Settings.ACTION_VPN_SETTINGS))
-            }
+            add(android.content.Intent(Settings.ACTION_VPN_SETTINGS))   // minSdk 24: SDK_INT tekshiruvi kerak emas
             add(android.content.Intent("android.net.vpn.SETTINGS"))
         }
         for (i in candidates) {

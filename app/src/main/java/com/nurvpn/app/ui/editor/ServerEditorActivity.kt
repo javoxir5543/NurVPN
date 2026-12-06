@@ -14,9 +14,6 @@ import com.nurvpn.app.core.FinalMaskJson
 import com.nurvpn.app.core.LinkBuilder
 import com.nurvpn.app.core.Protocol
 import com.nurvpn.app.core.ServerConfig
-import com.nurvpn.app.core.ServerItem
-import com.nurvpn.app.storage.ServerStore
-import com.nurvpn.app.ui.MainActivity
 
 class ServerEditorActivity : AppCompatActivity() {
 

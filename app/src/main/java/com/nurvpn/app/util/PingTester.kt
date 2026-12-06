@@ -6,12 +6,10 @@ import android.util.Log
 import com.nurvpn.app.core.PingStrategy
 import com.nurvpn.app.core.Protocol
 import com.nurvpn.app.core.ServerItem
-import com.nurvpn.app.core.TunnelState
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
-import java.util.concurrent.Executors
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -108,38 +106,6 @@ object PingTester {
             } else -1
         } catch (e: Exception) {
             Log.d(TAG, "icmpPing fail $host: ${e.message}")
-            -1
-        }
-    }
-
-    /**
-     * UDP protokollar (Hysteria2, TUIC) uchun ping — Clash API orqali.
-     * Tag har doim "proxy" (SingBoxConfig'da hardcoded).
-     */
-    private fun clashApiPing(timeoutMs: Int): Int {
-        if (!TunnelState.isConnected) return -1
-        val tag = "proxy"
-        val testUrl = "https://www.gstatic.com/generate_204"
-        return try {
-            val url = java.net.URL(
-                "${ClashApiConfig.baseUrl}/proxies/$tag/delay" +
-                "?timeout=$timeoutMs&url=${java.net.URLEncoder.encode(testUrl, "UTF-8")}"
-            )
-            val conn = (url.openConnection() as java.net.HttpURLConnection).apply {
-                connectTimeout = timeoutMs + 500
-                readTimeout = timeoutMs + 500
-                requestMethod = "GET"
-                setRequestProperty("Authorization", "Bearer ${ClashApiConfig.secret}")
-            }
-            val code = conn.responseCode
-            val body = (if (code in 200..299) conn.inputStream else conn.errorStream)
-                ?.bufferedReader()?.readText() ?: ""
-            conn.disconnect()
-            Log.d(TAG, "clashApiPing code=$code body=${body.take(160)}")
-            Regex("""\"delay\"\s*:\s*(\d+)""").find(body)
-                ?.groupValues?.get(1)?.toIntOrNull() ?: -1
-        } catch (e: Exception) {
-            Log.d(TAG, "clashApiPing xato: ${e.message}")
             -1
         }
     }
@@ -269,12 +235,6 @@ object PingTester {
     fun cancel() {
         runId.incrementAndGet()
         Log.i(TAG, "cancel: joriy ping bekor qilindi")
-    }
-
-    /** Faqat testlar/benchmark uchun. */
-    internal fun shutdownPool() {
-        pool.shutdownNow()
-        try { pool.awaitTermination(1, TimeUnit.SECONDS) } catch (_: Throwable) {}
     }
 
     private const val TAG = "NurVPN-PING"

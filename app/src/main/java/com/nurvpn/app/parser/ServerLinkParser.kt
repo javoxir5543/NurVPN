@@ -6,7 +6,6 @@ import android.util.Log
 import com.nurvpn.app.core.Protocol
 import com.nurvpn.app.core.ServerItem
 import com.nurvpn.app.util.CountryLookup
-import java.net.URI
 import java.net.URLDecoder
 import java.net.URLEncoder
 import org.json.JSONObject

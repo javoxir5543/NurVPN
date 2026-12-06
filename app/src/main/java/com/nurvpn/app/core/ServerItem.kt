@@ -91,17 +91,20 @@ class ServerItem(@JvmField var link: String) {
     }
 
     fun displayName(): String {
-        if (!remark.isNullOrEmpty()) {
-            val r = remark!!.replace("+", " ").replace("%20", " ").trim()
+        // NV-ERR-01: `var` maydonlarda `!!` o'rniga mahalliy nusxa (bir vaqtda o'zgarsa NPE bo'lmasin)
+        val rk = remark
+        val hs = host
+        if (!rk.isNullOrEmpty()) {
+            val r = rk.replace("+", " ").replace("%20", " ").trim()
             if (r.length > 60 || r.startsWith("vless://") ||
                 r.startsWith("vmess://") || r.startsWith("hysteria2://") ||
                 r.startsWith("hy2://") || r.startsWith("tuic://") ||
                 r.startsWith("ss://") || r.startsWith("trojan://")) {
-                return if (!host.isNullOrEmpty()) host!! else "server"
+                return if (!hs.isNullOrEmpty()) hs else "server"
             }
             return r
         }
-        if (!host.isNullOrEmpty()) return host!!
+        if (!hs.isNullOrEmpty()) return hs
         return "server"
     }
 }
