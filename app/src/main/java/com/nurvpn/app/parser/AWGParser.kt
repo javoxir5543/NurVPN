@@ -80,7 +80,10 @@ object ClashWgYaml {
         "h1", "h2", "h3", "h4", "i1", "i2", "i3", "i4", "i5"
     )
 
-    fun convert(text: String): List<String> {
+    fun convert(text: String): List<String> = convertNamed(text).map { it.second }
+
+    /** Har bir proxy uchun (YAML'dagi `name`, .conf) juftligi. Nomsiz proxy uchun nom "". */
+    fun convertNamed(text: String): List<Pair<String, String>> {
         val lines = text.replace("\t", "  ").lines()
             .map { stripComment(it).trimEnd() }
             .filter { it.isNotBlank() }
@@ -119,7 +122,7 @@ object ClashWgYaml {
             }
         }
 
-        val out = ArrayList<String>()
+        val out = ArrayList<Pair<String, String>>()
         for (item in items) {
             var m: Map<String, String> =
                 if (item.size == 1 && item[0].trim().startsWith("{")) parseFlow(item[0], "")
@@ -132,7 +135,7 @@ object ClashWgYaml {
                 m = merged
             }
             val conf = toConf(m)
-            if (conf != null) out.add(conf)
+            if (conf != null) out.add((m["name"] ?: "") to conf)
         }
         return out
     }

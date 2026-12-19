@@ -354,6 +354,29 @@ class AWGParserTest {
     }
 
     @Test
+    fun `yaml - proxy nomlari convertNamed da saqlanadi`() {
+        val yaml = """
+            warp-common: &warp-common
+              type: wireguard
+              ip: 172.16.0.2
+              private-key: priv
+              public-key: pub
+            proxies:
+              - name: "КИБЕРПОРТАЛ 1"
+                <<: *warp-common
+                server: 162.159.192.1
+                port: 4500
+              - name: "КИБЕРПОРТАЛ 2"
+                <<: *warp-common
+                server: 162.159.192.1
+                port: 4500
+        """.trimIndent()
+
+        val out = ClashWgYaml.convertNamed(yaml)
+        assertEquals(listOf("КИБЕРПОРТАЛ 1", "КИБЕРПОРТАЛ 2"), out.map { it.first })
+    }
+
+    @Test
     fun `yaml - buzuq YAML yiqilishga olib kelmaydi`() {
         val bad = listOf(
             "proxies:\n  - {bu: buzuq",

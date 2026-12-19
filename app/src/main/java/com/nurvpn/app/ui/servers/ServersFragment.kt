@@ -691,6 +691,7 @@ class ServersFragment : Fragment() {
 
         // ★ YAML → MASQUE / WireGuard .conf konvertatsiya
         var finalConf = conf
+        var finalName = ""
         if (isClashYamlMasque(conf)) {
             val convertedList = convertYamlMasqueToConfs(conf)
             if (convertedList.isEmpty()) {
@@ -701,14 +702,14 @@ class ServersFragment : Fragment() {
             if (convertedList.size > 1) {
                 var added = 0
                 var lastCfg: AWGConfig? = null
-                for (c in convertedList) {
+                for ((name, c) in convertedList) {
                     val pair = extractMasqueServer(c)
                     if (pair.first.isEmpty()) continue
                     val mc = AWGConfig(c)
                     mc.type = "masque"
                     mc.endpoint = pair.first + ":" + pair.second
                     mc.address = ""
-                    mc.name = "MASQUE " + pair.first
+                    mc.name = name.ifEmpty { "MASQUE " + pair.first }
                     a.awgConfigs.add(mc)
                     lastCfg = mc
                     added++
@@ -724,15 +725,16 @@ class ServersFragment : Fragment() {
                     Toast.LENGTH_SHORT).show()
                 return
             }
-            finalConf = convertedList[0]
+            finalConf = convertedList[0].second
+            finalName = convertedList[0].first
             android.util.Log.i("NurVPN-AWG", "YAML MASQUE → conf: 1 ta")
         } else if (conf.contains("type: wireguard") && conf.contains("private-key")) {
             // ★ WireGuard YAML → .conf (bir yoki bir nechta proxy)
             val confs = try {
-                com.nurvpn.app.parser.ClashWgYaml.convert(conf)
+                com.nurvpn.app.parser.ClashWgYaml.convertNamed(conf)
             } catch (t: Throwable) {
                 android.util.Log.e("NurVPN-AWG", "WG YAML convert xato", t)
-                emptyList<String>()
+                emptyList<Pair<String, String>>()
             }
             if (confs.isEmpty()) {
                 Toast.makeText(context, getString(R.string.toast_yaml_wg_error),
@@ -740,19 +742,20 @@ class ServersFragment : Fragment() {
                 return
             }
             if (confs.size == 1) {
-                finalConf = confs[0]
-                android.util.Log.i("NurVPN-AWG", "YAML WireGuard → conf:\n${confs[0]}")
+                finalConf = confs[0].second
+                finalName = confs[0].first
+                android.util.Log.i("NurVPN-AWG", "YAML WireGuard → conf:\n${confs[0].second}")
             } else {
                 // Ko'p proxy — hammasini ketma-ket qo'shish
                 var added = 0
                 var lastCfg: AWGConfig? = null
-                for (c in confs) {
+                for ((name, c) in confs) {
                     val r = AWGParser.parse(c)
                     if (!r.ok) continue
                     val cfg = AWGConfig(c)
                     cfg.endpoint = r.endpoint
                     cfg.address = r.address
-                    cfg.name = "AWG " + r.endpoint
+                    cfg.name = name.ifEmpty { "AWG " + r.endpoint }
                     a.awgConfigs.add(cfg)
                     lastCfg = cfg
                     added++
@@ -777,7 +780,7 @@ class ServersFragment : Fragment() {
             cfg.type = "masque"
             cfg.endpoint = pair.first + ":" + pair.second
             cfg.address = ""
-            cfg.name = "MASQUE " + pair.first
+            cfg.name = finalName.ifEmpty { "MASQUE " + pair.first }
             a.awgConfigs.add(cfg)
             AWGStore.save(a, a.awgConfigs)
             a.selectAWG(cfg)
@@ -798,7 +801,7 @@ class ServersFragment : Fragment() {
         val cfg = AWGConfig(finalConf)
         cfg.endpoint = r.endpoint
         cfg.address = r.address
-        cfg.name = "AWG " + r.endpoint
+        cfg.name = finalName.ifEmpty { "AWG " + r.endpoint }
         a.awgConfigs.add(cfg)
         AWGStore.save(a, a.awgConfigs)
         a.selectAWG(cfg)
@@ -847,8 +850,8 @@ class ServersFragment : Fragment() {
         if (k.isNotEmpty() && v.isNotEmpty()) into[k] = v
     }
 
-    /** YAML dagi BARCHA MASQUE proxylarni .conf matnlariga aylantiradi (&msq umumiy qiymatlar bilan). */
-    private fun convertYamlMasqueToConfs(yaml: String): List<String> {
+    /** YAML dagi BARCHA MASQUE proxylarni (nom, .conf) juftliklariga aylantiradi (&msq umumiy qiymatlar bilan). */
+    private fun convertYamlMasqueToConfs(yaml: String): List<Pair<String, String>> {
         val lines = yaml.lines()
         val defaults = HashMap<String, String>()
         var inAnchor = false
@@ -867,7 +870,7 @@ class ServersFragment : Fragment() {
             }
         }
 
-        val out = ArrayList<String>()
+        val out = ArrayList<Pair<String, String>>()
         var cur: HashMap<String, String>? = null
         var curIndent = -1
         var inProxies = false
@@ -898,7 +901,7 @@ class ServersFragment : Fragment() {
             if (!sni.isNullOrEmpty()) sb.append("SNI = ").append(sni).append('\n')
             sb.append("Network = ").append(net).append('\n')
             sb.append("Profile = cloudflare").append('\n')
-            out.add(sb.toString())
+            out.add((m["name"] ?: "") to sb.toString())
         }
 
         for (line in lines) {
@@ -931,7 +934,7 @@ class ServersFragment : Fragment() {
     }
 
     private fun convertYamlMasqueToConf(yaml: String): String? =
-        convertYamlMasqueToConfs(yaml).firstOrNull()
+        convertYamlMasqueToConfs(yaml).firstOrNull()?.second
 
     private fun showSubDialog() {
         if (!isAdded) return
