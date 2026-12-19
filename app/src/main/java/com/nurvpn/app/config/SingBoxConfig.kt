@@ -9,6 +9,44 @@ import org.json.JSONObject
 
 object SingBoxConfig {
 
+    // ===================================================================
+    // NV-LX-01: lx18 (Leadaxe sing-box-lx) - docs-lx/lx-config.ru.md, 13-bo'lim.
+    // `lx` bu config'ning ILDIZ bloki (TUN / endpoint ichidagi maydon EMAS); noma'lum kalit yuklash xatosi beradi.
+    //   lx.wg.idle_suspend / idle_suspend_reachable - WG/AWG endpoint'ni bo'sh turganda to'xtatadi (batareya);
+    //       idle_suspend_reachable >= idle_suspend SHART; with_lx_idle_suspend teg'li libbox kerak
+    //   lx.masque.idle_timeout - MASQUE ulanishlari uchun bo'sh turish muddati
+    //   lx.mtu_align - "clamp" (hujjatdagi standart): zanjirdagi tugunlar MTU'sini tunnel MTU'siga moslaydi
+    // `sniff_guard` hujjatlarda YO'Q - qo'shilmaydi.
+    // ===================================================================
+    private const val LX_WG_IDLE_SUSPEND = "5m"
+    private const val LX_WG_IDLE_SUSPEND_REACHABLE = "5m"
+    private const val LX_MASQUE_IDLE_TIMEOUT = "5m"
+
+    /** WG/AWG endpoint yoki MASQUE outbound bor config'ga `lx` blokini qo'shadi. true - qo'shildi. */
+    fun applyLx(cfg: JSONObject): Boolean {
+        var hasWg = false
+        var hasMasque = false
+        val eps = cfg.optJSONArray("endpoints")
+        if (eps != null) for (i in 0 until eps.length()) {
+            if (eps.optJSONObject(i)?.optString("type") == "wireguard") hasWg = true
+        }
+        val outs = cfg.optJSONArray("outbounds")
+        if (outs != null) for (i in 0 until outs.length()) {
+            if (outs.optJSONObject(i)?.optString("type") == "masque") hasMasque = true
+        }
+        if (!hasWg && !hasMasque) return false
+        val lx = JSONObject()
+        if (hasWg) {
+            lx.put("wg", JSONObject()
+                .put("idle_suspend", LX_WG_IDLE_SUSPEND)
+                .put("idle_suspend_reachable", LX_WG_IDLE_SUSPEND_REACHABLE))
+        }
+        if (hasMasque) lx.put("masque", JSONObject().put("idle_timeout", LX_MASQUE_IDLE_TIMEOUT))
+        lx.put("mtu_align", "clamp")
+        cfg.put("lx", lx)
+        return true
+    }
+
     private const val TAG = "NurVPN-CFG"
 
     /** Server domenini ulanishdan OLDIN hal qilish uchun (VPN'siz, to'g'ridan-to'g'ri). */
@@ -1344,7 +1382,13 @@ object SingBoxConfig {
         // ★ TUN MTU <= WireGuard MTU, aks holda katta TCP paketlar (brauzer TLS,
         //   Telegram) tunnelga sig'maydi va tushib ketadi (QUIC kichik — ishlaydi).
         //   AWG sarlavha/junk qo'shadi, shuning uchun yuqori chegara 1280.
-        val tunMtu = minOf(a.mtu, 1200)
+        // NV-LX-01: TUN'da IPv6 manzil bo'lsa MTU kamida 1280 bo'lishi SHART (RFC 8200; MTU < 1280 da IPv6
+        //   manzil o'rnatilmaydi -> "start inbound" xatosi). AWG uchun TUN MTU avval 1200 bilan cheklangan edi,
+        //   shuning uchun IPv6 hech qachon ochilmasdi. IPv6 yoqilsa endpoint MTU ham 1280 ga ko'tariladi
+        //   ("TUN MTU <= WireGuard MTU" sharti saqlanadi). IPv4 rejimida avvalgi 1200 chegara o'zgarmaydi.
+        val wantV6 = a.hasV6 && !ipv6Blocked
+        if (wantV6 && a.mtu < 1280) a.endpoint.put("mtu", 1280)
+        val tunMtu = if (wantV6) 1280 else minOf(a.mtu, 1200)
         // Config'da IPv6 manzil bo'lmasa, tunnelda IPv6 yo'q: AAAA javoblar va IPv6 ulanishlar osilib qolmasin
         return assemble(a.endpoint, true, remoteDns, a.host, ipv6Blocked,
             dnsLeakProtect = true,

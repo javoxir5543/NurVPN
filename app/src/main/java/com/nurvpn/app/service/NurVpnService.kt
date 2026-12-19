@@ -1516,6 +1516,71 @@ class NurVpnService : VpnService() {
         }.apply { name = "NurVPN-limitwait"; isDaemon = true }.start()
     }
 
+    // ===================================================================
+    // NV-LX-02: sing-box'ni ishga tushirish. Xato bo'lsa AVTOMATIK pasaytirib qayta uriniladi:
+    //   1) lx18 bloki (`lx`) bilan;
+    //   2) o'sha config `lx`siz (o'tsa - bu libbox `lx` / with_lx_idle_suspend'ni qo'llamaydi: keyingi safar
+    //      `lx` umuman qo'shilmaydi; bayroq: prefs `lx_unsupported`);
+    //   3) hamon xato va TUN'da IPv6 bo'lsa - IPv4 rejimida.
+    // Har bosqichdagi xato matni LogBuffer'ga yoziladi (sababini aniq ko'rish uchun).
+    // ===================================================================
+    private fun startWithFallbacks(
+        srv: CommandServer, cfg: org.json.JSONObject, cfgJson: String,
+        awg: String?, link: String?, dns: String, ipv6Blocked: Boolean, dnsLeakOn: Boolean
+    ) {
+        val prefs = getSharedPreferences("main", Context.MODE_PRIVATE)
+        var lastErr: Throwable? = null
+
+        fun tryStart(json: String, label: String): Boolean {
+            return try {
+                srv.startOrReloadService(json, io.nekohasekai.libbox.OverrideOptions())
+                lastConfigJson = json
+                Log.i(TAG, "start OK [$label]")
+                true
+            } catch (e: Throwable) {
+                lastErr = e
+                Log.w(TAG, "start XATO [$label]: ${e.message}")
+                com.nurvpn.app.core.LogBuffer.add("START XATO [$label]: ${e.message}")
+                false
+            }
+        }
+
+        fun attempt(json: String, label: String): Boolean {
+            var lxJson: String? = null
+            if (!prefs.getBoolean("lx_unsupported", false)) {
+                try {
+                    val o = org.json.JSONObject(json)
+                    if (SingBoxConfig.applyLx(o)) lxJson = o.toString(2)
+                } catch (_: Throwable) { }
+            }
+            if (lxJson == null) return tryStart(json, label)
+            if (tryStart(lxJson, "$label+lx")) return true
+            if (tryStart(json, label)) {
+                prefs.edit().putBoolean("lx_unsupported", true).apply()
+                com.nurvpn.app.core.LogBuffer.add("LX o'chirildi: bu libbox `lx` blokini qo'llamaydi")
+                return true
+            }
+            return false
+        }
+
+        if (attempt(cfgJson, "asosiy")) return
+
+        var hadV6 = false
+        val inb = cfg.optJSONArray("inbounds")
+        if (inb != null) for (i in 0 until inb.length()) {
+            val o = inb.optJSONObject(i)
+            if (o != null && o.optString("type") == "tun" &&
+                (o.optJSONArray("address")?.toString() ?: "").contains(":")) hadV6 = true
+        }
+        if (hadV6 && !ipv6Blocked) {
+            com.nurvpn.app.core.LogBuffer.add("IPv6 TUN ochilmadi - IPv4 rejimida qayta uriniladi")
+            val cfg4 = if (awg != null) SingBoxConfig.buildAwgConfig(awg, dns, true)
+                       else SingBoxConfig.buildFullConfig(link!!, dns, "", true, this, dnsLeakProtect = dnsLeakOn)
+            if (attempt(cfg4.toString(2), "ipv4")) return
+        }
+        throw lastErr ?: Exception("sing-box ishga tushmadi")
+    }
+
     private fun hideForeground() {
         try {
             stopForeground(STOP_FOREGROUND_REMOVE)   // minSdk 24: eski stopForeground(true) shoxi kerak emas
@@ -1702,8 +1767,8 @@ class NurVpnService : VpnService() {
             srv.start()
             Log.i(TAG, "CommandServer.start OK")
 
-            lastConfigJson = cfgJson
-            srv.startOrReloadService(cfgJson, io.nekohasekai.libbox.OverrideOptions())
+            // NV-LX-02: lx18 bloki + IPv6 / lx muvaffaqiyatsiz bo'lsa avtomatik pasaytirib qayta urinish
+            startWithFallbacks(srv, cfg, cfgJson, awg, link, dns, ipv6Blocked, dnsLeakOn)
             Log.i(TAG, "startOrReloadService OK")
             if (tun == null) {
                 throw Exception("TUN yaratilmadi: Split Tunneling va Kill Switch ziddiyati bo'lishi mumkin.")

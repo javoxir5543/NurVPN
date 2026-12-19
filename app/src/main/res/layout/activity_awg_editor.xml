@@ -23,9 +23,18 @@
             android:background="@drawable/setting_card_bg"
             android:padding="16dp"
             android:layout_marginTop="12dp">
+            <EditText
+                android:id="@+id/edit_name"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:hint="@string/hint_awg_name"
+                android:inputType="text"
+                android:textColor="@color/text_primary"
+                android:textColorHint="@color/text_tertiary"/>
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
                 android:text="@string/editor_endpoint"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"

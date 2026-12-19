@@ -18,6 +18,7 @@ class MasqueEditorActivity : AppCompatActivity() {
         const val EXTRA_INDEX = "masque_index"
     }
 
+    private lateinit var nameEt: EditText
     private lateinit var serverEt: EditText
     private lateinit var portEt: EditText
     private lateinit var sniEt: EditText
@@ -33,6 +34,7 @@ class MasqueEditorActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_masque_editor)
 
+        nameEt = findViewById(R.id.edit_name)
         serverEt = findViewById(R.id.edit_server)
         portEt = findViewById(R.id.edit_port)
         sniEt = findViewById(R.id.edit_sni)
@@ -52,6 +54,7 @@ class MasqueEditorActivity : AppCompatActivity() {
         if (index < 0 || index >= AWGEditorBus.configs.size) index = 0
 
         fillFields(AWGEditorBus.configs[index].rawConf ?: "")
+        nameEt.setText(AWGEditorBus.configs[index].name ?: "")
 
         val w = object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
@@ -129,8 +132,8 @@ class MasqueEditorActivity : AppCompatActivity() {
         }
         cfg.rawConf = buildRaw()
         cfg.endpoint = srv + ":" + portEt.text.toString().trim()
+        cfg.name = nameEt.text.toString().trim().ifEmpty { null }
         cfg.type = "masque"
-        cfg.name = "MASQUE " + srv
         AWGStore.save(this, AWGEditorBus.configs)
         Toast.makeText(this, R.string.editor_saved, Toast.LENGTH_SHORT).show()
         finish()

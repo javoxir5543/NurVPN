@@ -20,6 +20,7 @@ class AWGEditorActivity : AppCompatActivity() {
         const val EXTRA_RAW = "awg_raw"
     }
 
+    private lateinit var nameEt: EditText
     private lateinit var hostEt: EditText
     private lateinit var portEt: EditText
     private lateinit var jcEt: EditText
@@ -36,6 +37,7 @@ class AWGEditorActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_awg_editor)
 
+        nameEt = findViewById(R.id.edit_name)
         hostEt = findViewById(R.id.edit_host)
         portEt = findViewById(R.id.edit_port)
         jcEt = findViewById(R.id.edit_jc)
@@ -105,6 +107,7 @@ class AWGEditorActivity : AppCompatActivity() {
 
     private fun fillFields() {
         val d = AWGEditor.parse(originalRaw)
+        nameEt.setText(AWGEditorBus.configs[index].name ?: "")
         hostEt.setText(d.host)
         portEt.setText((if (d.port > 0) d.port else 443).toString())
         jcEt.setText(d.jc.toString())
@@ -170,6 +173,7 @@ class AWGEditorActivity : AppCompatActivity() {
         }
         if (index < 0 || index >= AWGEditorBus.configs.size) return
         val cfg = AWGEditorBus.configs[index]
+        cfg.name = nameEt.text.toString().trim().ifEmpty { null }
         cfg.rawConf = buildResult()
         AWGStore.save(this, AWGEditorBus.configs)
         Toast.makeText(this, R.string.editor_saved, Toast.LENGTH_SHORT).show()
