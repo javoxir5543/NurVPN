@@ -1105,11 +1105,26 @@ class NurVpnService : VpnService() {
     //   Seans bo'lmasa (birinchi ulanish muvaffaqiyatsiz) bloklamaymiz - foydalanuvchi himoyasiz edi.
     @Volatile private var sessionUp = false
 
+    // NV-MTU-AUTO: MASQUE ulanishi uchun avtomatik MTU; -1 = configdagi o'z MTU'si.
+    @Volatile private var masqueMtuStep = -1
+
+    private fun activeMasqueMtu(): Int? =
+        if (masqueMtuStep in SingBoxConfig.MASQUE_MTU_STEPS.indices)
+            SingBoxConfig.MASQUE_MTU_STEPS[masqueMtuStep] else null
+
+    private fun rotateMasqueMtu(reason: String) {
+        masqueMtuStep = SingBoxConfig.nextMasqueMtuStep(masqueMtuStep)
+        val mtu = SingBoxConfig.MASQUE_MTU_STEPS[masqueMtuStep]
+        Log.w(TAG, "MTU-AUTO: $reason -> keyingi ulanish MTU=$mtu")
+        com.nurvpn.app.core.LogBuffer.add("MTU-AUTO: $reason -> MTU=$mtu")
+    }
+
     // NV-KS-02: blok holatida avto-qayta urinish (15 / 30 / 45 s)
     private val holdRetryCount = java.util.concurrent.atomic.AtomicInteger(0)
     private val holdRetryRunnable = Runnable {
         val saved = lastConnectIntent
         if (saved != null && sessionUp && blockTun != null && !isPaused && !isRestarting) {
+            rotateMasqueMtu("qayta ulanish urinishi")
             Log.i(TAG, "KS: blok holatida avto-qayta urinish")
             runConnect(saved, opSeq.incrementAndGet())
         }
@@ -1231,6 +1246,7 @@ class NurVpnService : VpnService() {
             val now = android.os.SystemClock.elapsedRealtime()
             if (vpnWasValidated && now - lastHealthRecovery > 5 * 60_000L) {
                 lastHealthRecovery = now
+                rotateMasqueMtu("VPN validatsiyasi yo'qoldi")
                 Log.i(TAG, "avto-tiklash: tunnel qayta ulanadi")
                 scheduleNetworkRestart(1000L)
             }
@@ -1345,6 +1361,7 @@ class NurVpnService : VpnService() {
         }
         isPaused = false
         lastConnectIntent = intent
+        masqueMtuStep = -1   // NV-MTU-AUTO: foydalanuvchi yangi ulanishi - configdagi MTU bilan boshlanadi
         startForegroundWithNotif()
         runConnect(intent, opSeq.incrementAndGet())
         return START_NOT_STICKY
@@ -1574,9 +1591,30 @@ class NurVpnService : VpnService() {
         }
         if (hadV6 && !ipv6Blocked) {
             com.nurvpn.app.core.LogBuffer.add("IPv6 TUN ochilmadi - IPv4 rejimida qayta uriniladi")
-            val cfg4 = if (awg != null) SingBoxConfig.buildAwgConfig(awg, dns, true)
+            val cfg4 = if (awg != null) SingBoxConfig.buildAwgConfig(awg, dns, true, activeMasqueMtu())
                        else SingBoxConfig.buildFullConfig(link!!, dns, "", true, this, dnsLeakProtect = dnsLeakOn)
             if (attempt(cfg4.toString(2), "ipv4")) return
+        }
+
+        // NV-MTU-AUTO: MASQUE config ochilmadi — MTU ni 1280..1420 oralig'ida almashtirib urinamiz.
+        val isMasqueCfg = cfg.optJSONArray("outbounds")?.optJSONObject(0)?.optString("type") == "masque"
+        if (isMasqueCfg && awg != null) {
+            val steps = SingBoxConfig.MASQUE_MTU_STEPS
+            for (i in steps.indices) {
+                if (i == masqueMtuStep) continue
+                val m = steps[i]
+                try {
+                    val c = SingBoxConfig.buildAwgConfig(awg, dns, ipv6Blocked || hadV6, m)
+                    if (attempt(c.toString(2), "mtu=$m")) {
+                        masqueMtuStep = i
+                        Log.w(TAG, "MTU-AUTO: config ochilmadi - MTU=$m bilan ishladi")
+                        com.nurvpn.app.core.LogBuffer.add("MTU-AUTO: config ochilmadi -> MTU=$m bilan ishladi")
+                        return
+                    }
+                } catch (e: Throwable) {
+                    Log.w(TAG, "MTU-AUTO: MTU=$m xato: ${e.message}")
+                }
+            }
         }
         throw lastErr ?: Exception("sing-box ishga tushmadi")
     }
@@ -1714,7 +1752,8 @@ class NurVpnService : VpnService() {
             val dnsLeakOn = DNSLeakProtection.isEnabled(this)
             val cfg = if (awg != null) {
                 Log.i(TAG, "AWG rejimi: ${awg.length} belgi config")
-                SingBoxConfig.buildAwgConfig(awg, dns, ipv6Blocked)
+                // NV-MTU-AUTO: oldingi urinishlarda tanlangan MTU (bo'lmasa config MTU'si)
+                SingBoxConfig.buildAwgConfig(awg, dns, ipv6Blocked, activeMasqueMtu())
             } else {
                 SingBoxConfig.buildFullConfig(
                     link!!, dns, "", ipv6Blocked, this,

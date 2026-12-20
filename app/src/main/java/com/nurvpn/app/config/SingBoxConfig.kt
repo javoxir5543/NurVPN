@@ -47,6 +47,15 @@ object SingBoxConfig {
         return true
     }
 
+    // NV-MTU-AUTO: MASQUE tunnel sekinlashsa/uzilsa MTU avtomatik almashtiriladi (1280..1420).
+    // Outbound shu qiymatni oladi, TUN esa undan katta bo'lmaydi — katta paketlar bo'linib yo'qolmaydi.
+    val MASQUE_MTU_STEPS = intArrayOf(1420, 1400, 1360, 1280)
+
+    /** Keyingi avtomatik MTU qadami; -1 (config MTU'si) dan boshlansa 0 ga o'tadi. */
+    fun nextMasqueMtuStep(current: Int): Int =
+        if (current !in MASQUE_MTU_STEPS.indices) 0
+        else (current + 1) % MASQUE_MTU_STEPS.size
+
     private const val TAG = "NurVPN-CFG"
 
     /** Server domenini ulanishdan OLDIN hal qilish uchun (VPN'siz, to'g'ridan-to'g'ri). */
@@ -1170,29 +1179,49 @@ object SingBoxConfig {
     fun buildMasqueConfig(
         rawConf: String,
         dns: String = "1.1.1.1",
-        ipv6Blocked: Boolean = false
+        ipv6Blocked: Boolean = false,
+        mtuOverride: Int? = null
     ): JSONObject {
         // ★ MASQUE IPv6 ni QO'LLAB-QUVVATLAYDI (Cloudflare WARP).
         //   Config'da IPv6 manzil bo'lsa — MASQUE JSON'ga qo'shamiz,
         //   TUN'ga IPv6 beramiz. Telegram IPv6 DC orqali ishlaydi.
-        val proxy = parseMasque(rawConf, false)
+        val proxy = parseMasque(rawConf, ipv6Blocked)
         // ★ FIX_V6_SYNTH: YAML'da `ipv6` bo'lmasa (`ipv6: false`), Cloudflare
         //   WARP prefiksidan deterministik manzil sintez qilamiz. Aks holda
         //   ilovalar AAAA olib, mavjud bo'lmagan IPv6 ga ulanib OSILADI:
         //       "outbound/masque[proxy]: missing IPv6 local address"
         //   Prefiks har akkauntda bir xil (2606:4700:110::/48), host qismi
         //   PrivateKey'dan olinadi — barqaror va takrorlanmas.
-        if (!proxy.has("ipv6") || proxy.optString("ipv6").isEmpty()) {
+        if (!ipv6Blocked && (!proxy.has("ipv6") || proxy.optString("ipv6").isEmpty())) {
             val v6 = synthesizeWarpV6(rawConf)
             if (v6.isNotEmpty()) {
                 proxy.put("ipv6", v6)
                 android.util.Log.i("NurVPN-CFG", "MASQUE ipv6 sintez qilindi: $v6")
             }
         }
-        val hasV6 = proxy.has("ipv6") && proxy.optString("ipv6").isNotEmpty()
+        val hasV6 = !ipv6Blocked && proxy.has("ipv6") && proxy.optString("ipv6").isNotEmpty()
         android.util.Log.i("NurVPN-CFG", "MASQUE hasV6=$hasV6 ipv6=${proxy.optString("ipv6")}")
+
+        // NV-MTU-AUTO: override bo'lsa outbound o'sha MTU ni oladi, TUN esa undan
+        // katta bo'lmaydi (1400 — sinovdan o'tgan yuqori chegara). Shunda katta paketlar
+        // MASQUE tunnelda bo'linmaydi (WARP IPv6 fragmentlarini tashlaydi).
+        // Override yo'q bo'lsa: TUN 1400, outbound config MTU'sidan past bo'lmaydi
+        // (config 1280/1360 bo'lsa TUN 1400 > outbound edi — Telegram IPv6 DC'lari osilardi).
+        val cfgMtu = proxy.optInt("mtu", 1400)
+        val tunMtu: Int
+        if (mtuOverride != null) {
+            val outMtu = mtuOverride.coerceIn(1280, 1420)
+            tunMtu = minOf(outMtu, 1400)
+            proxy.put("mtu", outMtu)
+            android.util.Log.i("NurVPN-CFG", "MASQUE auto MTU: tun=$tunMtu outbound=$outMtu (config=$cfgMtu)")
+        } else {
+            if (cfgMtu < 1400) proxy.put("mtu", 1400)
+            tunMtu = 1400
+            android.util.Log.i("NurVPN-CFG",
+                "MASQUE MTU: tun=$tunMtu outbound=${proxy.optInt("mtu", 1400)} (config=$cfgMtu)")
+        }
         return assemble(proxy, false, dns, null, !hasV6,
-            tunMtu = 1400, tunV6 = hasV6, stack = "gvisor")
+            tunMtu = tunMtu, tunV6 = hasV6, stack = "gvisor")
     }
 
     // ═══════════════════════════════════════════════════════════
@@ -1370,12 +1399,13 @@ object SingBoxConfig {
     fun buildAwgConfig(
         rawConf: String,
         dns: String = "1.1.1.1",
-        ipv6Blocked: Boolean = false
+        ipv6Blocked: Boolean = false,
+        masqueMtu: Int? = null
     ): JSONObject {
         // MASQUE auto-detection
         if (isMasqueConf(rawConf)) {
             Log.i(TAG, "MASQUE config detected, routing to buildMasqueConfig")
-            return buildMasqueConfig(rawConf, dns, ipv6Blocked)
+            return buildMasqueConfig(rawConf, dns, ipv6Blocked, masqueMtu)
         }
         val a = parseAwg(rawConf, ipv6Blocked)
         val remoteDns = a.dns.firstOrNull { isIpAddress(it) && !it.contains(":") } ?: dns
