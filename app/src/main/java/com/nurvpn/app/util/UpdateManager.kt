@@ -20,22 +20,36 @@ object UpdateManager {
     private const val GITHUB_API = "https://api.github.com/repos/javoxir5543/NurVPN/releases/latest"
     private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L   // NV-BATT-03
 
-    fun checkForUpdates(activity: Activity) {
+    /**
+     * @param force true bo'lsa 6 soatlik cheklov chetlab o'tiladi (Sozlamalardagi qo'lda tekshirish).
+     * @param onResult ok=true (tarmoq ishladi), found=true (yangi versiya topildi va dialog ko'rsatildi).
+     */
+    fun checkForUpdates(
+        activity: Activity,
+        force: Boolean = false,
+        onResult: ((ok: Boolean, found: Boolean) -> Unit)? = null
+    ) {
         // NV-BATT-03: har ochilishda GitHub API'ga so'rov yubormaymiz - 6 soatda bir marta.
-        try {
-            val last = activity.getSharedPreferences("main", Context.MODE_PRIVATE)
-                .getLong("upd_last_check_ms", 0L)
-            val age = System.currentTimeMillis() - last
-            if (age in 0L until UPDATE_CHECK_INTERVAL_MS) return
-        } catch (_: Throwable) { }
+        // NV-UPD-05: qo'lda tekshirish (force) bu cheklovni chetlab o'tadi.
+        if (!force) {
+            try {
+                val last = activity.getSharedPreferences("main", Context.MODE_PRIVATE)
+                    .getLong("upd_last_check_ms", 0L)
+                val age = System.currentTimeMillis() - last
+                if (age in 0L until UPDATE_CHECK_INTERVAL_MS) return
+            } catch (_: Throwable) { }
+        }
         Thread {
+            var ok = false
+            var found = false
             try {
                 val conn = URL(GITHUB_API).openConnection() as HttpURLConnection
                 conn.setRequestProperty("Accept", "application/vnd.github.v3+json")
                 conn.connectTimeout = 10000
                 conn.readTimeout = 10000
-                
+
                 if (conn.responseCode == 200) {
+                    ok = true
                     try {   // NV-BATT-03: vaqt FAQAT muvaffaqiyatli javobdan keyin yoziladi
                         activity.getSharedPreferences("main", Context.MODE_PRIVATE).edit()
                             .putLong("upd_last_check_ms", System.currentTimeMillis()).apply()
@@ -58,6 +72,7 @@ object UpdateManager {
 
                         val finalApkUrl = apkUrl
                         if (finalApkUrl != null) {
+                            found = true
                             activity.runOnUiThread {
                                 showUpdateDialog(activity, latestVersion, finalApkUrl)
                             }
@@ -66,6 +81,11 @@ object UpdateManager {
                 }
             } catch (e: Exception) {
                 // Xatolik bo'lsa jimgina o'tkazib yuboramiz
+            }
+            if (onResult != null) {
+                val fOk = ok
+                val fFound = found
+                activity.runOnUiThread { onResult(fOk, fFound) }
             }
         }.start()
     }

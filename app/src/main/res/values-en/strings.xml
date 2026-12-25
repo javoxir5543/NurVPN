@@ -505,4 +505,7 @@
     <string name="nv_qr_pick_image">Pick from gallery</string>
     <string name="nv_qr_image_fail">No QR found in the image</string>
     <string name="toast_qr_too_long">Config is too long for a QR code (%1$d bytes, max ~2900). Use Share or copy instead.</string>
+    <string name="settings_check_update">Check for updates</string>
+    <string name="toast_up_to_date">You are on the latest version</string>
+    <string name="toast_update_error">Check failed — check your internet</string>
 </resources>

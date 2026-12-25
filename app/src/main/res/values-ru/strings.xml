@@ -505,4 +505,7 @@
     <string name="nv_qr_pick_image">Выбрать из галереи</string>
     <string name="nv_qr_image_fail">На изображении QR не найден</string>
     <string name="toast_qr_too_long">Конфиг слишком длинный для QR (%1$d байт, макс ~2900). Используйте «Поделиться» или копирование.</string>
+    <string name="settings_check_update">Проверить обновления</string>
+    <string name="toast_up_to_date">Установлена последняя версия</string>
+    <string name="toast_update_error">Не удалось проверить — проверьте интернет</string>
 </resources>

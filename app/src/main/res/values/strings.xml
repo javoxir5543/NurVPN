@@ -505,4 +505,7 @@
     <string name="nv_qr_pick_image">Galereyadan tanlash</string>
     <string name="nv_qr_image_fail">Rasmda QR topilmadi</string>
     <string name="toast_qr_too_long">Config QR uchun juda uzun (%1$d bayt, maks ~2900). "Ulashish" yoki nusxalashdan foydalaning.</string>
+    <string name="settings_check_update">Yangilanishni tekshirish</string>
+    <string name="toast_up_to_date">Eng so\'nggi versiya o\'rnatilgan</string>
+    <string name="toast_update_error">Tekshirib bo\'lmadi — internetni tekshiring</string>
 </resources>

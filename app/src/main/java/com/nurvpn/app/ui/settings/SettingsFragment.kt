@@ -38,6 +38,7 @@ import com.nurvpn.app.storage.HwidStore
 import com.nurvpn.app.storage.AdvSettings
 import com.nurvpn.app.util.DNSLeakProtection
 import com.nurvpn.app.util.IPv6Blocker
+import com.nurvpn.app.util.UpdateManager
 import com.nurvpn.app.util.LeakTester
 import com.nurvpn.app.util.ThemeHelper
 import com.nurvpn.app.ui.MainActivity
@@ -352,6 +353,18 @@ class SettingsFragment : Fragment() {
                     .getPackageInfo(ctx.packageName, 0).versionName
                 ver.text = getString(R.string.settings_version) + " " + vn
             } catch (ignored: Throwable) {}
+        }
+        // NV-UPD-05: qo'lda yangilanish tekshiruvi (6 soatlik cheklovni chetlab o'tadi)
+        v.findViewById<View>(R.id.btn_check_update)?.setOnClickListener {
+            UpdateManager.checkForUpdates(requireActivity(), force = true) { ok, found ->
+                if (!isAdded) return@checkForUpdates
+                val msg = when {
+                    !ok -> R.string.toast_update_error
+                    found -> return@checkForUpdates   // yangilanish dialogi o'zi ochiladi
+                    else -> R.string.toast_up_to_date
+                }
+                Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+            }
         }
         binding = false
         setupOpenSources(v)
