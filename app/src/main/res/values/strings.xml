@@ -497,4 +497,12 @@
     <string name="nv_notif_limit_expired">NurVPN • Obuna muddati tugagan</string>
     <string name="nv_notif_limit_renewed">NurVPN • Obuna yangilandi, qayta ulanmoqda</string>
     <string name="nv_sub_renewed">Obuna yangilandi: %1$s. Ulanishingiz mumkin.</string>
+    <string name="chip_ai_awg">🤖 AI AWG</string>
+    <string name="chip_ai_masque">🤖 AI MASQUE</string>
+    <string name="nv_ai_no_masque">MASQUE config yo\'q.</string>
+    <string name="nv_ai_no_result">Hech biri javob bermadi (UDP serverlar TCP/ICMP ga javob bermasligi mumkin).</string>
+    <string name="nv_ai_selected">Eng tezkor: %1$s (%2$d ms)</string>
+    <string name="nv_qr_pick_image">Galereyadan tanlash</string>
+    <string name="nv_qr_image_fail">Rasmda QR topilmadi</string>
+    <string name="toast_qr_too_long">Config QR uchun juda uzun (%1$d bayt, maks ~2900). "Ulashish" yoki nusxalashdan foydalaning.</string>
 </resources>

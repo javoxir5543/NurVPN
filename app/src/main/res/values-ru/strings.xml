@@ -497,4 +497,12 @@
     <string name="nv_notif_limit_expired">NurVPN • Срок подписки истёк</string>
     <string name="nv_notif_limit_renewed">NurVPN • Подписка обновлена, переподключение</string>
     <string name="nv_sub_renewed">Подписка обновлена: %1$s. Можно подключаться.</string>
+    <string name="chip_ai_awg">🤖 AI AWG</string>
+    <string name="chip_ai_masque">🤖 AI MASQUE</string>
+    <string name="nv_ai_no_masque">Нет MASQUE конфигов.</string>
+    <string name="nv_ai_no_result">Никто не ответил (UDP-серверы могут не отвечать на TCP/ICMP).</string>
+    <string name="nv_ai_selected">Самый быстрый: %1$s (%2$d ms)</string>
+    <string name="nv_qr_pick_image">Выбрать из галереи</string>
+    <string name="nv_qr_image_fail">На изображении QR не найден</string>
+    <string name="toast_qr_too_long">Конфиг слишком длинный для QR (%1$d байт, макс ~2900). Используйте «Поделиться» или копирование.</string>
 </resources>

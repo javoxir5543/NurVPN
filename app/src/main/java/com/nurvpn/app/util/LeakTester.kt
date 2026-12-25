@@ -162,9 +162,10 @@ object LeakTester {
 
 object IPv6Blocker {
     private const val KEY = "block_ipv6"
+    // NV-UI-11: sukut O'CHIQ (IPv6 ochiq). Sozlamada qo'lda o'zgartirgan foydalanuvchilarda saqlangan qiymat qoladi.
     fun isBlocked(ctx: Context): Boolean =
         ctx.getSharedPreferences("sec", Context.MODE_PRIVATE)
-            .getBoolean(KEY, true)
+            .getBoolean(KEY, false)
     fun setBlocked(ctx: Context, v: Boolean) =
         ctx.getSharedPreferences("sec", Context.MODE_PRIVATE)
             .edit().putBoolean(KEY, v).apply()

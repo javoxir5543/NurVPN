@@ -19,4 +19,12 @@
         android:text="@string/qr_scan_hint"
         android:textColor="#FFFFFF"
         android:textSize="14sp"/>
+
+    <Button
+        android:id="@+id/btn_pick_image"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="20dp"
+        android:text="@string/nv_qr_pick_image"/>
 </FrameLayout>

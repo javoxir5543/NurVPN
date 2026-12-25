@@ -43,7 +43,10 @@ object QrShowDialog {
 
         val bmp = QrGenerator.generate(content, qrSize)
         if (bmp == null) {
-            Toast.makeText(ctx, R.string.toast_qr_gen_error, Toast.LENGTH_SHORT).show()
+            // NV-QR-12: uzun config QR'ga sig'maydi (maks ~2953 bayt) - aniq sababni ko'rsatamiz
+            val n = content.toByteArray(Charsets.UTF_8).size
+            Toast.makeText(ctx, if (n > QrGenerator.MAX_BYTES) ctx.getString(R.string.toast_qr_too_long, n)
+                                else ctx.getString(R.string.toast_qr_gen_error), Toast.LENGTH_LONG).show()
             return
         }
 

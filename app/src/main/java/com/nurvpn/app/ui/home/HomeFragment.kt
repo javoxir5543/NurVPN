@@ -592,6 +592,8 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
 
         fv<View>(R.id.chip_ai)?.setOnClickListener { runAIAnalysis() }
         fv<View>(R.id.chip_fast)?.setOnClickListener { fastConnect() }
+        fv<View>(R.id.chip_ai_awg)?.setOnClickListener { runAIAnalysisAwg() }   // NV-UI-11
+        fv<View>(R.id.chip_ai_masque)?.setOnClickListener { runAIAnalysisMasque() }
 
         fv<View>(R.id.btn_add)?.setOnClickListener { showAddDialog() }
         fv<View>(R.id.btn_paste)?.setOnClickListener { pasteFromClipboard() }
@@ -2966,6 +2968,68 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         Toast.makeText(context, getString(R.string.toast_added_count, added),
             Toast.LENGTH_SHORT).show()
         refresh()
+    }
+
+    // ===================================================================
+    // NV-UI-11: AI AWG / AI MASQUE - tanlangan turdagi config'lar ichidan eng tezkorini topib TANLAYDI.
+    // TCP, bo'lmasa ICMP ping. UDP "ping" (faqat yuborish vaqti) ATAYLAB ishlatilmaydi: u har qanday xostda
+    // "muvaffaqiyatli" chiqib, noto'g'ri tanlovga olib keladi.
+    // ===================================================================
+    private fun runAIAnalysisAwg() = runAiForAwgType("awg")
+    private fun runAIAnalysisMasque() = runAiForAwgType("masque")
+
+    private fun runAiForAwgType(kind: String) {
+        val a = activity as? MainActivity ?: return
+        val list = a.awgConfigs.filter { it.type == kind && !it.endpoint.isNullOrBlank() }
+        if (list.isEmpty()) {
+            Toast.makeText(a, if (kind == "masque") R.string.nv_ai_no_masque else R.string.text_no_awg,
+                Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(a, R.string.ping_started, Toast.LENGTH_SHORT).show()
+        val pings = IntArray(list.size) { -1 }
+        Thread {
+            try {
+                val pool = java.util.concurrent.ThreadPoolExecutor(4, 4, 30L, java.util.concurrent.TimeUnit.SECONDS,
+                    java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
+                val latch = java.util.concurrent.CountDownLatch(list.size)
+                for ((i, cfg) in list.withIndex()) {
+                    pool.execute {
+                        try {
+                            val ep = cfg.endpoint ?: return@execute
+                            val ci = ep.lastIndexOf(':')
+                            val host = (if (ci > 0) ep.substring(0, ci) else ep).trim().removePrefix("[").removeSuffix("]")
+                            val port = if (ci > 0) (ep.substring(ci + 1).trim().toIntOrNull() ?: 443) else 443
+                            var ms = PingTester.tcpPing(host, port, 2500)
+                            if (ms <= 0) ms = PingTester.icmpPing(host, 2500)
+                            pings[i] = ms
+                        } catch (_: Throwable) {
+                        } finally {
+                            latch.countDown()
+                        }
+                    }
+                }
+                try { latch.await(20, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { }
+                pool.shutdown()
+            } catch (t: Throwable) {
+                android.util.Log.e("NurVPN", "AI $kind ping xatosi: ${t.message}", t)
+            }
+            var bi = -1
+            for (i in pings.indices) if (pings[i] > 0 && (bi < 0 || pings[i] < pings[bi])) bi = i
+            activity?.runOnUiThread {
+                if (!isAdded) return@runOnUiThread
+                for (i in list.indices) list[i].ping = pings[i]
+                if (bi < 0) {
+                    Toast.makeText(a, R.string.nv_ai_no_result, Toast.LENGTH_LONG).show()
+                    return@runOnUiThread
+                }
+                val best = list[bi]
+                a.selectAWG(best)
+                refresh()
+                Toast.makeText(a, getString(R.string.nv_ai_selected, best.name ?: kind.uppercase(), pings[bi]),
+                    Toast.LENGTH_LONG).show()
+            }
+        }.apply { name = "NurVPN-ai-$kind"; isDaemon = true }.start()
     }
 
     private fun runAIAnalysis() {
