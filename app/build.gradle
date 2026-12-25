@@ -39,8 +39,8 @@ android {
         applicationId "com.nurvpn.app"
         minSdk 24
         targetSdk 34
-        versionCode 26
-        versionName "1.12.4"   // ★ v1.12.4: IPv6 sukut + AI AWG/MASQUE + uzun QR
+        versionCode 27
+        versionName "1.12.5"   // ★ v1.12.5: AI AWG/MASQUE chiplari doim ko'rinadi (2 qator)
         ndk {
             debugSymbolLevel = "NONE"
         }
