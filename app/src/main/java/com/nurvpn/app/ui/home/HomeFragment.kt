@@ -6,6 +6,8 @@ import com.nurvpn.app.util.HwidHelper
 import com.nurvpn.app.util.MaskHelper
 import com.nurvpn.app.util.BiometricAuthHelper
 import com.nurvpn.app.util.PingTester
+import com.nurvpn.app.util.IPv6Blocker
+import com.nurvpn.app.util.RealLoadTester
 import com.nurvpn.app.core.Protocol
 import com.nurvpn.app.core.AWGConfig
 import com.nurvpn.app.core.AWGEditorBus
@@ -2986,33 +2988,53 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 Toast.LENGTH_SHORT).show()
             return
         }
-        Toast.makeText(a, R.string.ping_started, Toast.LENGTH_SHORT).show()
+        Toast.makeText(a, R.string.toast_ai_analyzing, Toast.LENGTH_SHORT).show()
         val pings = IntArray(list.size) { -1 }
         Thread {
+            var realOk = false
+            // NV-AI-REAL: avval HAQIQIY tunnel testidan o'tkazamiz (VPN o'chiq bo'lsa).
+            // Ping tunnel ichini ko'rsatmaydi; libbox URLTestOutbound real HTTP yuboradi.
             try {
-                val pool = java.util.concurrent.ThreadPoolExecutor(4, 4, 30L, java.util.concurrent.TimeUnit.SECONDS,
-                    java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
-                val latch = java.util.concurrent.CountDownLatch(list.size)
-                for ((i, cfg) in list.withIndex()) {
-                    pool.execute {
-                        try {
-                            val ep = cfg.endpoint ?: return@execute
-                            val ci = ep.lastIndexOf(':')
-                            val host = (if (ci > 0) ep.substring(0, ci) else ep).trim().removePrefix("[").removeSuffix("]")
-                            val port = if (ci > 0) (ep.substring(ci + 1).trim().toIntOrNull() ?: 443) else 443
-                            var ms = PingTester.tcpPing(host, port, 2500)
-                            if (ms <= 0) ms = PingTester.icmpPing(host, 2500)
-                            pings[i] = ms
-                        } catch (_: Throwable) {
-                        } finally {
-                            latch.countDown()
-                        }
+                if (!TunnelState.isConnected && list.size <= 16) {
+                    val dnsPref = a.prefs.getString("dns", "1.1.1.1") ?: "1.1.1.1"
+                    val real = RealLoadTester.measure(a, list.map { it.rawConf }, dnsPref,
+                        IPv6Blocker.isBlocked(a))
+                    if (real != null) {
+                        for (i in pings.indices) pings[i] = real.getOrElse(i) { -1 }
+                        realOk = true
+                        android.util.Log.i("NurVPN", "AI $kind: real yuklama testi ishlatildi")
                     }
                 }
-                try { latch.await(20, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { }
-                pool.shutdown()
             } catch (t: Throwable) {
-                android.util.Log.e("NurVPN", "AI $kind ping xatosi: ${t.message}", t)
+                android.util.Log.e("NurVPN", "AI $kind real test xatosi: ${t.message}", t)
+            }
+            if (!realOk) {
+                // Zaxira: eski TCP/ICMP ping (real test ishlamasa yoki VPN yoqilgan bo'lsa)
+                try {
+                    val pool = java.util.concurrent.ThreadPoolExecutor(4, 4, 30L, java.util.concurrent.TimeUnit.SECONDS,
+                        java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
+                    val latch = java.util.concurrent.CountDownLatch(list.size)
+                    for ((i, cfg) in list.withIndex()) {
+                        pool.execute {
+                            try {
+                                val ep = cfg.endpoint ?: return@execute
+                                val ci = ep.lastIndexOf(':')
+                                val host = (if (ci > 0) ep.substring(0, ci) else ep).trim().removePrefix("[").removeSuffix("]")
+                                val port = if (ci > 0) (ep.substring(ci + 1).trim().toIntOrNull() ?: 443) else 443
+                                var ms = PingTester.tcpPing(host, port, 2500)
+                                if (ms <= 0) ms = PingTester.icmpPing(host, 2500)
+                                pings[i] = ms
+                            } catch (_: Throwable) {
+                            } finally {
+                                latch.countDown()
+                            }
+                        }
+                    }
+                    try { latch.await(20, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { }
+                    pool.shutdown()
+                } catch (t: Throwable) {
+                    android.util.Log.e("NurVPN", "AI $kind ping xatosi: ${t.message}", t)
+                }
             }
             var bi = -1
             for (i in pings.indices) if (pings[i] > 0 && (bi < 0 || pings[i] < pings[bi])) bi = i
