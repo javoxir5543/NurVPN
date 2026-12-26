@@ -28,6 +28,15 @@ class RealLoadTesterTest {
     }
 
     @Test
+    fun `progress foiz 0 dan 100 gacha chegaralanadi`() {
+        assertEquals(0, RealLoadTester.progressPercent(0, 10))
+        assertEquals(50, RealLoadTester.progressPercent(5, 10))
+        assertEquals(100, RealLoadTester.progressPercent(10, 10))
+        assertEquals(100, RealLoadTester.progressPercent(15, 10))
+        assertEquals(0, RealLoadTester.progressPercent(3, 0))
+    }
+
+    @Test
     fun `AI oqimi real testdan keyin avtomatik ulaydi, ping zaxirasi va 16 cheklovi yoq`() {
         val home = src("app/src/main/java/com/nurvpn/app/ui/home/HomeFragment.kt")
         val fn = home.substringAfter("private fun runAiForAwgType(kind: String)")
@@ -36,6 +45,11 @@ class RealLoadTesterTest {
         assertFalse("16 ta cheklovi qaytmasin", fn.contains("list.size <= 16"))
         assertTrue("real test chaqirilishi kerak", fn.contains("RealLoadTester.measure"))
         assertTrue("eng tezkori avtomatik ulanishi kerak", fn.contains("selectAWG(best, autoConnect = true)"))
+        assertTrue("foizli progress yangilanishi kerak", fn.contains("showAiProgress(kind, done, total)"))
+        assertTrue("progress bitta umumiy joyda bo'lsin",
+            home.contains("aiProgress = fv(R.id.ai_test_progress)"))
+        val layout = src("app/src/main/res/layout/item_home_header.xml")
+        assertTrue("progress view layoutda bo'lsin", layout.contains("android:id=\"@+id/ai_test_progress\""))
     }
 
     private fun src(rel: String): String {

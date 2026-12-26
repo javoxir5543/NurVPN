@@ -502,6 +502,7 @@
     <string name="nv_ai_no_masque">MASQUE config yo\'q.</string>
     <string name="nv_ai_no_result">Tekshirilgan configlarning hech biri ishlamadi — VPN ulanmadi.</string>
     <string name="nv_ai_selected">Eng tezkor: %1$s (%2$d ms)</string>
+    <string name="nv_ai_progress">🤖 %1$s tekshirilmoqda: %2$d%% (%3$d/%4$d)</string>
     <string name="nv_qr_pick_image">Galereyadan tanlash</string>
     <string name="nv_qr_image_fail">Rasmda QR topilmadi</string>
     <string name="toast_qr_too_long">Config QR uchun juda uzun (%1$d bayt, maks ~2900). "Ulashish" yoki nusxalashdan foydalaning.</string>

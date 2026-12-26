@@ -59,6 +59,10 @@ object RealLoadTester {
     fun isProbeSuccess(error: String?, delayMs: Int): Boolean =
         error.isNullOrEmpty() && delayMs >= 0
 
+    /** Foiz: done/total, 0..100 oralig'ida. */
+    fun progressPercent(done: Int, total: Int): Int =
+        if (total <= 0) 0 else done.coerceIn(0, total) * 100 / total
+
     /** Eng kichik kechikishli muvaffaqiyatli config indeksi; hech biri ishlamasa -1. */
     fun pickBest(delays: IntArray?): Int {
         if (delays == null) return -1
@@ -71,6 +75,7 @@ object RealLoadTester {
 
     /**
      * @param rawConfs configlarning raw matni (null - o'tkazib yuboriladi)
+     * @param onProgress har bir config tekshirilgach (done, total); fon oqimida chaqiriladi
      * @param cancelled true qaytarsa test to'xtatiladi (masalan, foydalanuvchi VPN'ni yoqdi)
      * @return har bir config uchun kechikish (ms) yoki -1; hech biri ishlamasa yoki bekor qilinsa null
      */
@@ -79,12 +84,15 @@ object RealLoadTester {
         rawConfs: List<String?>,
         dns: String,
         ipv6Blocked: Boolean,
+        onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
         cancelled: () -> Boolean = { false }
     ): IntArray? {
         if (rawConfs.isEmpty()) return null
         val out = IntArray(rawConfs.size) { -1 }
+        val total = rawConfs.size
         var anyOk = false
         var aborted = false
+        onProgress(0, total)
         val testDir = File(context.filesDir, "aitest")
         val work = File(testDir, "work")
         try {
@@ -118,8 +126,8 @@ object RealLoadTester {
                     aborted = true
                     break
                 }
-                val raw = rawConfs[i] ?: continue
-                val delay = try {
+                val raw = rawConfs[i]
+                val delay = if (raw == null) -1 else try {
                     testOne(srv, client, raw, dns, ipv6Blocked)
                 } catch (t: Throwable) {
                     Log.w(TAG, "AI real test xato: ${t.message}")
@@ -127,6 +135,7 @@ object RealLoadTester {
                 }
                 out[i] = delay
                 if (delay >= 0) anyOk = true
+                onProgress(i + 1, total)
             }
         } catch (t: Throwable) {
             Log.w(TAG, "AI real server xato: ${t.message}")

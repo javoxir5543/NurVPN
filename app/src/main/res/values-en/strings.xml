@@ -502,6 +502,7 @@
     <string name="nv_ai_no_masque">No MASQUE configs.</string>
     <string name="nv_ai_no_result">None of the tested configs worked — VPN was not connected.</string>
     <string name="nv_ai_selected">Fastest: %1$s (%2$d ms)</string>
+    <string name="nv_ai_progress">🤖 Testing %1$s: %2$d%% (%3$d/%4$d)</string>
     <string name="nv_qr_pick_image">Pick from gallery</string>
     <string name="nv_qr_image_fail">No QR found in the image</string>
     <string name="toast_qr_too_long">Config is too long for a QR code (%1$d bytes, max ~2900). Use Share or copy instead.</string>

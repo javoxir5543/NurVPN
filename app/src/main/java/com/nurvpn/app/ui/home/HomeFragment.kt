@@ -87,6 +87,7 @@ class HomeFragment : Fragment() {
 
     private var connectIcon: ImageView? = null
     private var statusText: TextView? = null
+    private var aiProgress: TextView? = null
     private var serverFlag: TextView? = null
     private var serverName: TextView? = null
     private var serverProto: TextView? = null
@@ -488,6 +489,7 @@ class HomeFragment : Fragment() {
         connectBtn = fv(R.id.connect_btn)
         connectIcon = fv(R.id.connect_icon)
         statusText = fv(R.id.status_text)
+        aiProgress = fv(R.id.ai_test_progress)
         serverFlag = fv(R.id.server_flag)
         serverName = fv(R.id.server_name)
         serverProto = fv(R.id.server_proto)
@@ -2986,6 +2988,15 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
     private fun runAIAnalysisAwg() = runAiForAwgType("awg")
     private fun runAIAnalysisMasque() = runAiForAwgType("masque")
 
+    /** Bitta umumiy joyda AI AWG/AI MASQUE real test foizini ko'rsatadi. */
+    private fun showAiProgress(kind: String, done: Int, total: Int) {
+        val v = aiProgress ?: return
+        val label = if (kind == "masque") "AI MASQUE" else "AI AWG"
+        v.text = getString(R.string.nv_ai_progress, label,
+            RealLoadTester.progressPercent(done, total), done, total)
+        v.visibility = View.VISIBLE
+    }
+
     private fun runAiForAwgType(kind: String) {
         val a = activity as? MainActivity ?: return
         val list = a.awgConfigs.filter { it.type == kind && !it.endpoint.isNullOrBlank() }
@@ -2995,10 +3006,10 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             return
         }
         if (!aiRealRunning.compareAndSet(false, true)) return
-        Toast.makeText(a, R.string.toast_ai_analyzing, Toast.LENGTH_SHORT).show()
         val wasActive = NurVpnService.isActive || TunnelState.isConnected || a.isRunning || a.connectStart > 0
         if (wasActive) a.stopVpn()
         val confs = list.map { it.rawConf }
+        showAiProgress(kind, 0, confs.size)
         Thread {
             var delays: IntArray? = null
             var stopFailed = false
@@ -3015,9 +3026,14 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 }
                 if (!stopFailed) {
                     val dnsPref = a.prefs.getString("dns", "1.1.1.1") ?: "1.1.1.1"
-                    delays = RealLoadTester.measure(a, confs, dnsPref, IPv6Blocker.isBlocked(a)) {
-                        NurVpnService.isActive
-                    }
+                    delays = RealLoadTester.measure(a, confs, dnsPref, IPv6Blocker.isBlocked(a),
+                        onProgress = { done, total ->
+                            a.runOnUiThread {
+                                if (isAdded) showAiProgress(kind, done, total)
+                            }
+                        }) {
+                            NurVpnService.isActive
+                        }
                 }
             } catch (t: Throwable) {
                 android.util.Log.e("NurVPN", "AI $kind real test xatosi: ${t.message}", t)
@@ -3047,6 +3063,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                     Toast.makeText(a, getString(R.string.nv_ai_selected,
                         best.name ?: kind.uppercase(), best.ping), Toast.LENGTH_LONG).show()
                 } finally {
+                    aiProgress?.visibility = View.GONE
                     aiRealRunning.set(false)
                 }
             }
@@ -3545,7 +3562,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         ui.removeCallbacksAndMessages(null)
         stopPulse()
         connectBtn = null; connectIcon = null
-        statusText = null; serverFlag = null; serverName = null; pingText = null
+        statusText = null; aiProgress = null; serverFlag = null; serverName = null; pingText = null
         timerText = null; downText = null; upText = null
         cardsContainer = null; bodyAwg = null
         homeRecycler = null; homeAdapter = null; homeHeaderView = null; footerView = null
