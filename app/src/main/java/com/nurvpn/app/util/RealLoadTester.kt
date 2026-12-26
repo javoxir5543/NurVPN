@@ -43,14 +43,25 @@ object RealLoadTester {
 
     private const val TAG = "NurVPN-AI"
 
-    /** Bitta URL probe uchun maksimal kutish (ms). */
-    private const val PROBE_TIMEOUT_MS = 5000
+    /** Bitta URL probe uchun maksimal kutish (ms). AWG qo'l siqishi sekin bo'lishi mumkin. */
+    private const val PROBE_TIMEOUT_MS = 8000
 
-    /** Bitta config uchun ikkala URL ga jami byudjet (ms). */
-    private const val CONFIG_BUDGET_MS = 7000
+    /** Bitta config uchun ikki bosqichga jami byudjet (ms). */
+    private const val CONFIG_BUDGET_MS = 16000
 
-    /** Bloklanishi mumkin bo'lgan hududlar uchun ikki xil probe. */
-    private val TEST_URLS = arrayOf(
+    /**
+     * IKKI BOSQICHLI test — config faqat IKKALASIDAN o'tsa "ishlaydi" hisoblanadi.
+     *
+     * 1-bosqich (tunnel): IP manzilli probe — DNS'ga bog'liq emas, tunnel ichidan TCP chiqishni isbotlaydi.
+     * 2-bosqich (real): haqiqiy domenli probe — DNS + TLS bilan chinakam internetni isbotlaydi.
+     *
+     * Ilgari bitta muvaffaqiyatli URL yetarli edi va 5s timeout ko'p config'larni noto'g'ri rad etardi.
+     */
+    private val STAGE_TUNNEL_URLS = arrayOf(
+        "http://1.1.1.1/",
+        "http://1.0.0.1/"
+    )
+    private val STAGE_REAL_URLS = arrayOf(
         "https://www.gstatic.com/generate_204",
         "http://cp.cloudflare.com/generate_204"
     )
@@ -58,6 +69,10 @@ object RealLoadTester {
     /** URLTestOutbound shartnomasi: delay faqat error bo'sh bo'lganda haqiqiy (0 ms ham muvaffaqiyat). */
     fun isProbeSuccess(error: String?, delayMs: Int): Boolean =
         error.isNullOrEmpty() && delayMs >= 0
+
+    /** IKKALA bosqich ham o'tgan configgina ulanishga loyiq. */
+    fun isConfigEligible(tunnelDelay: Int, realDelay: Int): Boolean =
+        tunnelDelay >= 0 && realDelay >= 0
 
     /** Foiz: done/total, 0..100 oralig'ida. */
     fun progressPercent(done: Int, total: Int): Int =
@@ -148,7 +163,7 @@ object RealLoadTester {
         return if (!aborted && anyOk) out else null
     }
 
-    /** Bitta config uchun vaqtinchalik yadro ko'tarib, tunnel ichidagi kechikishni o'lchaydi. */
+    /** Bitta config uchun vaqtinchalik yadro ko'tarib, ikkala bosqichdan o'tkazib kechikishni o'lchaydi. */
     private fun testOne(
         srv: CommandServer,
         client: CommandClient,
@@ -163,11 +178,28 @@ object RealLoadTester {
         srv.startOrReloadService(cfg.toString(), OverrideOptions())
 
         val deadline = SystemClock.elapsedRealtime() + CONFIG_BUDGET_MS
-        for (url in TEST_URLS) {
+        // IKKI BOSQICHLI: avval DNSsiz tunnel, keyin haqiqiy domenli internet tekshiriladi.
+        val tunnelDelay = probeStage(client, STAGE_TUNNEL_URLS, deadline)
+        if (tunnelDelay < 0) {
+            Log.i(TAG, "AI real: 1-bosqich (tunnel) o'tmadi")
+            return -1
+        }
+        val realDelay = probeStage(client, STAGE_REAL_URLS, deadline)
+        if (realDelay < 0) {
+            Log.i(TAG, "AI real: 2-bosqich (real) o'tmadi")
+            return -1
+        }
+        if (!isConfigEligible(tunnelDelay, realDelay)) return -1
+        Log.i(TAG, "AI real: OK tunnel=${tunnelDelay}ms real=${realDelay}ms")
+        return minOf(tunnelDelay, realDelay)
+    }
+
+    /** Bitta bosqich: URL'lar navbat bilan sinaladi, birinchi muvaffaqiyatlisi qaytadi; aks holda -1. */
+    private fun probeStage(client: CommandClient, urls: Array<String>, deadline: Long): Int {
+        for (url in urls) {
             val left = (deadline - SystemClock.elapsedRealtime()).toInt()
             if (left < 500) break
             val timeout = minOf(PROBE_TIMEOUT_MS, left)
-            val t0 = SystemClock.elapsedRealtime()
             val r = try {
                 client.urlTestOutbound("proxy", url, timeout)
             } catch (t: Throwable) {
@@ -179,8 +211,6 @@ object RealLoadTester {
                 return r.delay
             }
             Log.i(TAG, "AI real: xato=${r.error} delay=${r.delay} ($url)")
-            // Timeout bo'lsa ikkinchi URL ham shu configda qotadi — vaqtni tejaymiz.
-            if (SystemClock.elapsedRealtime() - t0 >= timeout - 200) break
         }
         return -1
     }

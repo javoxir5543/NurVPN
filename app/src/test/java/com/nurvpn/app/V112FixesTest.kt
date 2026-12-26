@@ -29,19 +29,19 @@ class V112FixesTest {
                 "Telefonda eski versiya ishlayapti — yangi APK " +
                 "o'rnatilmaydi. Topilgan: " +
                 Regex("versionName\\s+\"([^\"]+)\"").find(g)?.value,
-            g.contains("versionName \"1.12.5\"")
+            g.contains("versionName \"1.12.6\"")
         )
     }
 
     @Test
-    fun `bug2 - versionCode 27 ga kotarilgan (19 emas)`() {
+    fun `bug2 - versionCode 28 ga kotarilgan (19 emas)`() {
         val g = src("app/build.gradle")
         val m = Regex("versionCode\\s+(\\d+)").find(g)
         assertNotNull("versionCode topilmadi", m)
         assertEquals(
-            "⚠️ BUG#2: versionCode 27 bo'lishi shart — aks holda Android " +
+            "⚠️ BUG#2: versionCode 28 bo'lishi shart — aks holda Android " +
                 "APK'ni yangilash deb hisoblamaydi (VERSION_DOWNGRADE)",
-            "27", m!!.groupValues[1]
+            "28", m!!.groupValues[1]
         )
     }
 
@@ -51,9 +51,9 @@ class V112FixesTest {
         val code = Regex("versionCode\\s+(\\d+)").find(g)!!.groupValues[1].toInt()
         val name = Regex("versionName\\s+\"([^\"]+)\"").find(g)!!
             .groupValues[1]
-        assertEquals("versionName 1.12.5 bo'lishi kerak", "1.12.5", name)
-        assertTrue("versionCode 27 bo'lishi kerak, topildi: $code",
-            code == 27)
+        assertEquals("versionName 1.12.6 bo'lishi kerak", "1.12.6", name)
+        assertTrue("versionCode 28 bo'lishi kerak, topildi: $code",
+            code == 28)
     }
 
     @Test

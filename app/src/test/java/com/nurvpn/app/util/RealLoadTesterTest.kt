@@ -20,6 +20,15 @@ class RealLoadTesterTest {
     }
 
     @Test
+    fun `config faqat IKKALA bosqichdan otsa loyiq`() {
+        assertTrue(RealLoadTester.isConfigEligible(120, 340))
+        assertTrue(RealLoadTester.isConfigEligible(0, 0))
+        assertFalse("1-bosqich o'tmasa rad etilsin", RealLoadTester.isConfigEligible(-1, 340))
+        assertFalse("2-bosqich o'tmasa rad etilsin", RealLoadTester.isConfigEligible(120, -1))
+        assertFalse(RealLoadTester.isConfigEligible(-1, -1))
+    }
+
+    @Test
     fun `pickBest eng kichik ishlaydigan kechikishni tanlaydi`() {
         assertEquals(2, RealLoadTester.pickBest(intArrayOf(-1, 250, 0, 120)))
         assertEquals(1, RealLoadTester.pickBest(intArrayOf(-1, 80)))
@@ -50,6 +59,15 @@ class RealLoadTesterTest {
             home.contains("aiProgress = fv(R.id.ai_test_progress)"))
         val layout = src("app/src/main/res/layout/item_home_header.xml")
         assertTrue("progress view layoutda bo'lsin", layout.contains("android:id=\"@+id/ai_test_progress\""))
+    }
+
+    @Test
+    fun `real test ikki bosqichli va ikkalasi talab qilinadi`() {
+        val t = src("app/src/main/java/com/nurvpn/app/util/RealLoadTester.kt")
+        assertTrue("DNSsiz tunnel bosqichi bo'lsin", t.contains("STAGE_TUNNEL_URLS"))
+        assertTrue("haqiqiy domenli bosqich bo'lsin", t.contains("STAGE_REAL_URLS"))
+        assertTrue("har ikki bosqich tekshirilsin", t.contains("probeStage(client, STAGE_REAL_URLS"))
+        assertTrue("ikkalasi shart", t.contains("isConfigEligible(tunnelDelay, realDelay)"))
     }
 
     private fun src(rel: String): String {

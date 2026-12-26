@@ -3016,13 +3016,16 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             try {
                 if (wasActive) {
                     // Stop oqimi: broadcast → cleanup → stopSelf → onDestroy cleanup → isActive=false
-                    val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 12000
                     Thread.sleep(100)
                     while ((NurVpnService.isActive || TunnelState.isConnected) &&
                         android.os.SystemClock.elapsedRealtime() < deadline) {
                         Thread.sleep(100)
                     }
                     stopFailed = NurVpnService.isActive || TunnelState.isConnected
+                    if (stopFailed) {
+                        com.nurvpn.app.core.LogBuffer.add("AI $kind: VPN to'liq to'xtamadi (isActive=${NurVpnService.isActive}) - test o'tkazilmadi")
+                    }
                 }
                 if (!stopFailed) {
                     val dnsPref = a.prefs.getString("dns", "1.1.1.1") ?: "1.1.1.1"
