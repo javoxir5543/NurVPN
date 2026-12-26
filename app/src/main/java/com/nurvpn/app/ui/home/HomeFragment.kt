@@ -21,6 +21,7 @@ import com.nurvpn.app.storage.AwgSortStore
 import com.nurvpn.app.ui.qr.QrScanActivity
 import com.nurvpn.app.ui.qr.QrShowDialog
 import com.nurvpn.app.ui.MainActivity
+import com.nurvpn.app.service.NurVpnService
 import com.nurvpn.app.ui.awg.AWGEditorActivity
 import com.nurvpn.app.ui.widget.SpeedWaveView
 import com.nurvpn.app.storage.OpenSourceStore
@@ -2973,10 +2974,15 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
     }
 
     // ===================================================================
-    // NV-UI-11: AI AWG / AI MASQUE - tanlangan turdagi config'lar ichidan eng tezkorini topib TANLAYDI.
-    // TCP, bo'lmasa ICMP ping. UDP "ping" (faqat yuborish vaqti) ATAYLAB ishlatilmaydi: u har qanday xostda
-    // "muvaffaqiyatli" chiqib, noto'g'ri tanlovga olib keladi.
+    // NV-AI-REAL: AI AWG / AI MASQUE - tanlangan turdagi BARCHA config'larni real HTTP yuklama
+    // testidan o'tkazib, faqat haqiqiy ishlaydiganlardan eng tezkorini tanlaydi va VPN'ni yoqadi.
+    // Ping zaxirasi YO'Q: ping tunnel ishlashini isbotlamaydi.
+    //
+    // Real test `command.sock` va Libbox global sozlamalaridan foydalanadi, shuning uchun VPN
+    // xizmati tirik bo'lsa avval to'liq to'xtatiladi, testdan keyin tanlangan config bilan qayta ulanadi.
     // ===================================================================
+    private val aiRealRunning = java.util.concurrent.atomic.AtomicBoolean(false)
+
     private fun runAIAnalysisAwg() = runAiForAwgType("awg")
     private fun runAIAnalysisMasque() = runAiForAwgType("masque")
 
@@ -2988,68 +2994,61 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 Toast.LENGTH_SHORT).show()
             return
         }
+        if (!aiRealRunning.compareAndSet(false, true)) return
         Toast.makeText(a, R.string.toast_ai_analyzing, Toast.LENGTH_SHORT).show()
-        val pings = IntArray(list.size) { -1 }
+        val wasActive = NurVpnService.isActive || TunnelState.isConnected || a.isRunning || a.connectStart > 0
+        if (wasActive) a.stopVpn()
+        val confs = list.map { it.rawConf }
         Thread {
-            var realOk = false
-            // NV-AI-REAL: avval HAQIQIY tunnel testidan o'tkazamiz (VPN o'chiq bo'lsa).
-            // Ping tunnel ichini ko'rsatmaydi; libbox URLTestOutbound real HTTP yuboradi.
+            var delays: IntArray? = null
+            var stopFailed = false
             try {
-                if (!TunnelState.isConnected && list.size <= 16) {
+                if (wasActive) {
+                    // Stop oqimi: broadcast → cleanup → stopSelf → onDestroy cleanup → isActive=false
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 8000
+                    Thread.sleep(100)
+                    while ((NurVpnService.isActive || TunnelState.isConnected) &&
+                        android.os.SystemClock.elapsedRealtime() < deadline) {
+                        Thread.sleep(100)
+                    }
+                    stopFailed = NurVpnService.isActive || TunnelState.isConnected
+                }
+                if (!stopFailed) {
                     val dnsPref = a.prefs.getString("dns", "1.1.1.1") ?: "1.1.1.1"
-                    val real = RealLoadTester.measure(a, list.map { it.rawConf }, dnsPref,
-                        IPv6Blocker.isBlocked(a))
-                    if (real != null) {
-                        for (i in pings.indices) pings[i] = real.getOrElse(i) { -1 }
-                        realOk = true
-                        android.util.Log.i("NurVPN", "AI $kind: real yuklama testi ishlatildi")
+                    delays = RealLoadTester.measure(a, confs, dnsPref, IPv6Blocker.isBlocked(a)) {
+                        NurVpnService.isActive
                     }
                 }
             } catch (t: Throwable) {
                 android.util.Log.e("NurVPN", "AI $kind real test xatosi: ${t.message}", t)
             }
-            if (!realOk) {
-                // Zaxira: eski TCP/ICMP ping (real test ishlamasa yoki VPN yoqilgan bo'lsa)
-                try {
-                    val pool = java.util.concurrent.ThreadPoolExecutor(4, 4, 30L, java.util.concurrent.TimeUnit.SECONDS,
-                        java.util.concurrent.LinkedBlockingQueue<Runnable>()).apply { allowCoreThreadTimeOut(true) }
-                    val latch = java.util.concurrent.CountDownLatch(list.size)
-                    for ((i, cfg) in list.withIndex()) {
-                        pool.execute {
-                            try {
-                                val ep = cfg.endpoint ?: return@execute
-                                val ci = ep.lastIndexOf(':')
-                                val host = (if (ci > 0) ep.substring(0, ci) else ep).trim().removePrefix("[").removeSuffix("]")
-                                val port = if (ci > 0) (ep.substring(ci + 1).trim().toIntOrNull() ?: 443) else 443
-                                var ms = PingTester.tcpPing(host, port, 2500)
-                                if (ms <= 0) ms = PingTester.icmpPing(host, 2500)
-                                pings[i] = ms
-                            } catch (_: Throwable) {
-                            } finally {
-                                latch.countDown()
-                            }
-                        }
-                    }
-                    try { latch.await(20, java.util.concurrent.TimeUnit.SECONDS) } catch (_: InterruptedException) { }
-                    pool.shutdown()
-                } catch (t: Throwable) {
-                    android.util.Log.e("NurVPN", "AI $kind ping xatosi: ${t.message}", t)
-                }
+            val act = activity
+            if (act == null) {
+                aiRealRunning.set(false)
+                return@Thread
             }
-            var bi = -1
-            for (i in pings.indices) if (pings[i] > 0 && (bi < 0 || pings[i] < pings[bi])) bi = i
-            activity?.runOnUiThread {
-                if (!isAdded) return@runOnUiThread
-                for (i in list.indices) list[i].ping = pings[i]
-                if (bi < 0) {
-                    Toast.makeText(a, R.string.nv_ai_no_result, Toast.LENGTH_LONG).show()
-                    return@runOnUiThread
+            act.runOnUiThread {
+                try {
+                    if (!isAdded) return@runOnUiThread
+                    // Foydalanuvchi test paytida o'zi VPN yoqqan bo'lsa — uning tanloviga tegmaymiz.
+                    if (NurVpnService.isActive && !stopFailed) return@runOnUiThread
+                    for (i in list.indices) list[i].ping = delays?.getOrElse(i) { -1 } ?: -1
+                    val bi = RealLoadTester.pickBest(delays)
+                    if (bi < 0) {
+                        Toast.makeText(a, R.string.nv_ai_no_result, Toast.LENGTH_LONG).show()
+                        return@runOnUiThread
+                    }
+                    // Holat eskirgan bo'lsa (broadcast kechikdi) selectAWG autoConnect ishlashi uchun tozalaymiz.
+                    a.isRunning = false
+                    a.connectStart = 0
+                    val best = list[bi]
+                    a.selectAWG(best, autoConnect = true)
+                    refresh()
+                    Toast.makeText(a, getString(R.string.nv_ai_selected,
+                        best.name ?: kind.uppercase(), best.ping), Toast.LENGTH_LONG).show()
+                } finally {
+                    aiRealRunning.set(false)
                 }
-                val best = list[bi]
-                a.selectAWG(best)
-                refresh()
-                Toast.makeText(a, getString(R.string.nv_ai_selected, best.name ?: kind.uppercase(), pings[bi]),
-                    Toast.LENGTH_LONG).show()
             }
         }.apply { name = "NurVPN-ai-$kind"; isDaemon = true }.start()
     }

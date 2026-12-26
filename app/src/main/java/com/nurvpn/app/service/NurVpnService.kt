@@ -58,6 +58,9 @@ class NurVpnService : VpnService() {
         const val TAG = "NurVPN-Svc"
         @Volatile private var guardInstalled = false
         @Volatile private var guardService: java.lang.ref.WeakReference<NurVpnService>? = null
+
+        /** Xizmat tirikmi (onCreate .. cleanup tugagan onDestroy). AI real test command.sock to'qnashmasligi uchun. */
+        @Volatile @JvmField var isActive = false
     }
 
     /** Start/Stop bir vaqtda chaqirilishini oldini oladi. */
@@ -179,6 +182,7 @@ class NurVpnService : VpnService() {
      */
     override fun onCreate() {
         super.onCreate()
+        isActive = true
         installCrashGuard()
     }
 
@@ -1930,7 +1934,13 @@ class NurVpnService : VpnService() {
         networkRestartHandler.removeCallbacksAndMessages(null)
         hideForeground()
         // Og'ir yopish ishi asosiy oqimda emas
-        Thread { try { synchronized(lifecycleLock) { cleanup() } } catch (t: Throwable) { android.util.Log.e("NurVPN-THREAD", "Thread xatosi: ${t.message}", t) } }.start()
+        Thread {
+            try { synchronized(lifecycleLock) { cleanup() } } catch (t: Throwable) {
+                android.util.Log.e("NurVPN-THREAD", "Thread xatosi: ${t.message}", t)
+            } finally {
+                isActive = false
+            }
+        }.apply { name = "NurVPN-destroy" }.start()
         // Xato bildirilgan bo'lsa, uni "disconnected" bilan bosib yubormaymiz
         if (lastState != "error" && lastState != "disconnected") {
             broadcast("disconnected")

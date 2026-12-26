@@ -500,7 +500,7 @@
     <string name="chip_ai_awg">🤖 AI AWG</string>
     <string name="chip_ai_masque">🤖 AI MASQUE</string>
     <string name="nv_ai_no_masque">No MASQUE configs.</string>
-    <string name="nv_ai_no_result">None responded (UDP servers may not answer TCP/ICMP).</string>
+    <string name="nv_ai_no_result">None of the tested configs worked — VPN was not connected.</string>
     <string name="nv_ai_selected">Fastest: %1$s (%2$d ms)</string>
     <string name="nv_qr_pick_image">Pick from gallery</string>
     <string name="nv_qr_image_fail">No QR found in the image</string>

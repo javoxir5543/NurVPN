@@ -1,11 +1,13 @@
 package com.nurvpn.app.util
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.nurvpn.app.config.SingBoxConfig
 import io.nekohasekai.libbox.BridgeOptions
 import io.nekohasekai.libbox.BridgeSession
 import io.nekohasekai.libbox.CommandClient
+import io.nekohasekai.libbox.CommandServer
 import io.nekohasekai.libbox.CommandServerHandler
 import io.nekohasekai.libbox.ConnectionOwner
 import io.nekohasekai.libbox.InterfaceUpdateListener
@@ -33,13 +35,19 @@ import java.io.File
  * Bu esa sing-box'ning o'z `URLTestOutbound` (lx CommandClient) funksiyasi orqali har bir config
  * uchun real HTTP so'rov yuborib, tunnel ichidagi kechikishni o'lchaydi.
  *
- * Har bir config uchun vaqtinchalik (TUN'siz) sing-box nusxasi ko'tariladi va test tugagach yopiladi.
- * Biror sabab bilan ishlamasa `null` qaytaradi - chaqiruvchi eski ping usuliga qaytadi.
+ * Har bir config uchun vaqtinchalik (TUN'siz) sing-box nusxasi alohida `aitest/` papkasida ko'tariladi.
+ * VPN xizmati ishlab turgan bo'lsa `Libbox.setup` global yo'llarni almashtirib xizmatga zarar beradi —
+ * shuning uchun chaqiruvchi avval xizmatni to'xtatib, keyin chaqiradi.
  */
 object RealLoadTester {
 
     private const val TAG = "NurVPN-AI"
-    private const val TIMEOUT_MS = 5000
+
+    /** Bitta URL probe uchun maksimal kutish (ms). */
+    private const val PROBE_TIMEOUT_MS = 5000
+
+    /** Bitta config uchun ikkala URL ga jami byudjet (ms). */
+    private const val CONFIG_BUDGET_MS = 7000
 
     /** Bloklanishi mumkin bo'lgan hududlar uchun ikki xil probe. */
     private val TEST_URLS = arrayOf(
@@ -47,25 +55,44 @@ object RealLoadTester {
         "http://cp.cloudflare.com/generate_204"
     )
 
+    /** URLTestOutbound shartnomasi: delay faqat error bo'sh bo'lganda haqiqiy (0 ms ham muvaffaqiyat). */
+    fun isProbeSuccess(error: String?, delayMs: Int): Boolean =
+        error.isNullOrEmpty() && delayMs >= 0
+
+    /** Eng kichik kechikishli muvaffaqiyatli config indeksi; hech biri ishlamasa -1. */
+    fun pickBest(delays: IntArray?): Int {
+        if (delays == null) return -1
+        var best = -1
+        for (i in delays.indices) {
+            if (delays[i] >= 0 && (best < 0 || delays[i] < delays[best])) best = i
+        }
+        return best
+    }
+
     /**
      * @param rawConfs configlarning raw matni (null - o'tkazib yuboriladi)
-     * @return har bir config uchun kechikish (ms) yoki -1; hech biri ishlamasa null
+     * @param cancelled true qaytarsa test to'xtatiladi (masalan, foydalanuvchi VPN'ni yoqdi)
+     * @return har bir config uchun kechikish (ms) yoki -1; hech biri ishlamasa yoki bekor qilinsa null
      */
     fun measure(
         context: Context,
         rawConfs: List<String?>,
         dns: String,
-        ipv6Blocked: Boolean
+        ipv6Blocked: Boolean,
+        cancelled: () -> Boolean = { false }
     ): IntArray? {
+        if (rawConfs.isEmpty()) return null
         val out = IntArray(rawConfs.size) { -1 }
         var anyOk = false
-        val work = File(context.filesDir, "aiwork")
+        var aborted = false
+        val testDir = File(context.filesDir, "aitest")
+        val work = File(testDir, "work")
         try {
+            // Alohida basePath: xizmatning filesDir/command.sock fayliga umuman tegmaymiz
+            testDir.deleteRecursively()
             work.mkdirs()
-            // Eski command socket qolib ketgan bo'lsa, yangi server unga bog'lanmasin
-            File(context.filesDir, "command.sock").delete()
             val setup = SetupOptions()
-            setup.basePath = context.filesDir.absolutePath
+            setup.basePath = testDir.absolutePath
             setup.workingPath = work.absolutePath
             setup.tempPath = work.absolutePath
             setup.fixAndroidStack = true
@@ -73,55 +100,80 @@ object RealLoadTester {
             Libbox.setup(setup)
         } catch (t: Throwable) {
             Log.w(TAG, "AI real setup xato: ${t.message}")
+            runCatching { testDir.deleteRecursively() }
             return null
         }
-        for (i in rawConfs.indices) {
-            val raw = rawConfs[i] ?: continue
-            val delay = try {
-                testOne(raw, dns, ipv6Blocked)
-            } catch (t: Throwable) {
-                Log.w(TAG, "AI real test xato: ${t.message}")
-                -1
-            }
-            out[i] = delay
-            if (delay > 0) anyOk = true
+        val srv = try {
+            Libbox.newCommandServer(SERVER_HANDLER, PLATFORM)
+        } catch (t: Throwable) {
+            Log.w(TAG, "AI real server xato: ${t.message}")
+            runCatching { testDir.deleteRecursively() }
+            return null
         }
-        return if (anyOk) out else null
+        try {
+            srv.start()
+            val client = Libbox.newStandaloneCommandClient()
+            for (i in rawConfs.indices) {
+                if (cancelled()) {
+                    aborted = true
+                    break
+                }
+                val raw = rawConfs[i] ?: continue
+                val delay = try {
+                    testOne(srv, client, raw, dns, ipv6Blocked)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "AI real test xato: ${t.message}")
+                    -1
+                }
+                out[i] = delay
+                if (delay >= 0) anyOk = true
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "AI real server xato: ${t.message}")
+            aborted = true
+        } finally {
+            runCatching { srv.closeService() }
+            runCatching { srv.close() }
+            runCatching { testDir.deleteRecursively() }
+        }
+        return if (!aborted && anyOk) out else null
     }
 
     /** Bitta config uchun vaqtinchalik yadro ko'tarib, tunnel ichidagi kechikishni o'lchaydi. */
-    private fun testOne(raw: String, dns: String, ipv6Blocked: Boolean): Int {
+    private fun testOne(
+        srv: CommandServer,
+        client: CommandClient,
+        raw: String,
+        dns: String,
+        ipv6Blocked: Boolean
+    ): Int {
         val cfg = SingBoxConfig.buildAwgConfig(raw, dns, ipv6Blocked, null)
         // Test uchun TUN kerak emas: faqat outbound/endpoint orqali dial qilinadi
         cfg.put("inbounds", JSONArray())
         cfg.optJSONObject("route")?.put("auto_detect_interface", false)
-        val json = cfg.toString()
+        srv.startOrReloadService(cfg.toString(), OverrideOptions())
 
-        val srv = Libbox.newCommandServer(SERVER_HANDLER, PLATFORM)
-        var client: CommandClient? = null
-        try {
-            srv.start()
-            srv.startOrReloadService(json, OverrideOptions())
-            client = Libbox.newStandaloneCommandClient()
-            for (url in TEST_URLS) {
-                val r = try {
-                    client.urlTestOutbound("proxy", url, TIMEOUT_MS)
-                } catch (t: Throwable) {
-                    Log.i(TAG, "AI real probe xato: ${t.message} ($url)")
-                    continue
-                }
-                if (r.error.isNullOrEmpty() && r.delay > 0) {
-                    Log.i(TAG, "AI real: ${r.delay}ms ($url)")
-                    return r.delay
-                }
-                Log.i(TAG, "AI real: xato=${r.error} delay=${r.delay} ($url)")
+        val deadline = SystemClock.elapsedRealtime() + CONFIG_BUDGET_MS
+        for (url in TEST_URLS) {
+            val left = (deadline - SystemClock.elapsedRealtime()).toInt()
+            if (left < 500) break
+            val timeout = minOf(PROBE_TIMEOUT_MS, left)
+            val t0 = SystemClock.elapsedRealtime()
+            val r = try {
+                client.urlTestOutbound("proxy", url, timeout)
+            } catch (t: Throwable) {
+                Log.i(TAG, "AI real probe xato: ${t.message} ($url)")
+                continue
             }
-            return -1
-        } finally {
-            runCatching { client?.disconnect() }
-            runCatching { srv.closeService() }
-            runCatching { srv.close() }
+            if (isProbeSuccess(r.error, r.delay)) {
+                Log.i(TAG, "AI real: ${r.delay}ms ($url)")
+                return r.delay
+            }
+            Log.i(TAG, "AI real: xato=${r.error} delay=${r.delay} ($url)")
+            // Timeout bo'lsa ikkinchi URL ham shu configda qotadi — vaqtni tejaymiz.
+            if (SystemClock.elapsedRealtime() - t0 >= timeout - 200) break
         }
+        return -1
     }
 
     private val SERVER_HANDLER = object : CommandServerHandler {
