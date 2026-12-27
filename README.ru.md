@@ -40,6 +40,26 @@
 
 ---
 
+## 📸 Скриншоты
+
+<p align="center">
+  <img src="docs/screenshots/01_home_off.jpg" width="220">
+  <img src="docs/screenshots/02_home_on.jpg" width="220">
+  <img src="docs/screenshots/03_servers.jpg" width="220">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/04_settings.jpg" width="220">
+  <img src="docs/screenshots/05_security.jpg" width="220">
+  <img src="docs/screenshots/06_sources.jpg" width="220">
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/07_sources2.jpg" width="220">
+</p>
+
+---
+
 ## Установка
 
 ### Скачать APK
