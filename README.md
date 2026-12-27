@@ -7,7 +7,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9-blueviolet?logo=kotlin)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-green?logo=android)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
-![Version](https://img.shields.io/badge/version-1.8-blue)
+![Version](https://img.shields.io/badge/version-1.12.8-blue)
 
 ---
 
@@ -64,8 +64,12 @@
 ### Download APK
 
 1. Go to **Releases** section
-2. Download **nurvpn-v1.9-arm64-v8a.apk** (modern phones, ~64 MB)
+2. Download **NurVPN-v1.12.8-release.apk** (modern phones)
 3. Install it
+
+> **Google Play Protect warning?** NurVPN is distributed outside Google Play, so Play Protect may show *"Unsafe app blocked"*. Tap **Install anyway** / **More details → Install anyway**. This is a normal warning for sideloaded apps, not a virus report. To remove it completely, publish the app on Google Play or submit an appeal:
+> https://support.google.com/googleplay/android-developer/contact/unsupported_app_appeal
+> Explain: open-source VPN client (GPLv3), no malware, source code is public.
 
 ### Build from source
 

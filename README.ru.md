@@ -7,7 +7,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9-blueviolet?logo=kotlin)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-green?logo=android)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
-![Version](https://img.shields.io/badge/version-1.8-blue)
+![Version](https://img.shields.io/badge/version-1.12.8-blue)
 
 ---
 
@@ -64,8 +64,12 @@
 ### Скачать APK
 
 1. Перейдите в **Releases**
-2. Скачайте **nurvpn-v1.9-arm64-v8a.apk** (современные телефоны, ~64 МБ)
+2. Скачайте **NurVPN-v1.12.8-release.apk**
 3. Установите
+
+> **Предупреждение Google Play Protect?** NurVPN распространяется вне Google Play, поэтому Play Protect может показать *"Опасное приложение заблокировано"*. Нажмите **Всё равно установить** / **Подробнее → Всё равно установить**. Это обычное предупреждение для приложений, установленных не из Play, а не сообщение о вирусе. Чтобы убрать его полностью, нужно опубликовать приложение в Google Play или подать апелляцию:
+> https://support.google.com/googleplay/android-developer/contact/unsupported_app_appeal
+> Укажите: VPN-клиент с открытым исходным кодом (GPLv3), вредоносного кода нет, исходники публичны.
 
 ### Сборка из исходников
 

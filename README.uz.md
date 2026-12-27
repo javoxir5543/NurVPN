@@ -7,7 +7,7 @@
 ![Kotlin](https://img.shields.io/badge/Kotlin-1.9-blueviolet?logo=kotlin)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-green?logo=android)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
-![Version](https://img.shields.io/badge/version-1.8-blue)
+![Version](https://img.shields.io/badge/version-1.12.8-blue)
 
 ---
 
@@ -64,8 +64,12 @@
 ### APK yuklab olish
 
 1. **Releases** bo'limiga o'ting
-2. **nurvpn-v1.9-arm64-v8a.apk** ni yuklab oling (zamonaviy telefonlar, ~64 MB)
+2. **NurVPN-v1.12.8-release.apk** ni yuklab oling
 3. O'rnating
+
+> **Google Play Protect ogohlantirishi?** NurVPN Google Play'dan tashqarida tarqatiladi, shuning uchun Play Protect *"Xavfli ilova bloklandi"* deb ko'rsatishi mumkin. **Baribir o'rnatish** / **Batafsil → Baribir o'rnatish** ni tanlang. Bu yon yuklangan (sideload) ilovalar uchun odatiy ogohlantirish, virus haqidagi xabar emas. Butunlay olib tashlash uchun ilovani Google Play'ga chiqarish yoki apellyatsiya yuborish kerak:
+> https://support.google.com/googleplay/android-developer/contact/unsupported_app_appeal
+> Tushuntiring: ochiq kodli VPN klient (GPLv3), zararli dastur yo'q, manba kodi ommaviy.
 
 ### Manbadan qurish
 

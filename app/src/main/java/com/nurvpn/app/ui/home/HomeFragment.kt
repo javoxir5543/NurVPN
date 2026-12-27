@@ -2466,14 +2466,14 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             Toast.makeText(context, R.string.toast_add_server_first, Toast.LENGTH_SHORT).show()
             return
         }
-        // Eng tez 3 nomzod (ping bo'lsa), keyin faqat ishlaydiganini real testdan o'tkazib ulaymiz.
-        val candidates = a.servers.filter { it.ping > 0 }.sortedBy { it.ping }.take(3)
-            .ifEmpty { a.servers.take(3) }
+        // Eng tezlaridan boshlab BARCHA serverlarni navbat bilan tekshiramiz;
+        // birinchi ISHLAYDOGANI topilgach to'xtaymiz (o'lik configlar o'tkazib yuboriladi).
+        val candidates = a.servers.sortedBy { if (it.ping in 1..9998) it.ping else Int.MAX_VALUE }
         com.nurvpn.app.core.LogBuffer.add(
             "TEZ ULASH: ${a.servers.size} server, ${a.subscriptions.size} obuna; ${candidates.size} nomzod real testdan o'tadi")
         if (candidates.isEmpty()) return
         if (!aiTestRunning.compareAndSet(false, true)) return
-        realTestLinks(a, candidates.mapNotNull { it.link }, "fast") { delays ->
+        realTestLinks(a, candidates.mapNotNull { it.link }, "fast", 45000L, 1) { delays ->
             val a2 = activity as? MainActivity
             if (a2 == null || delays == null) return@realTestLinks
             val idx = RealLoadTester.pickBest(delays)
@@ -3113,6 +3113,8 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         a: MainActivity,
         links: List<String>,
         kind: String,
+        totalBudgetMs: Long,
+        stopAfterSuccess: Int,
         onDone: (IntArray?) -> Unit
     ) {
         val wasActive = NurVpnService.isActive || TunnelState.isConnected || a.isRunning || a.connectStart > 0
@@ -3136,8 +3138,13 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                         onProgress = { d, t ->
                             a.runOnUiThread { if (isAdded) showAiProgress(kind, d, t) }
                         },
-                        cancelled = { NurVpnService.isActive }
-                    ) { link -> com.nurvpn.app.config.SingBoxConfig.buildFullConfig(link, dns, "", v6, a) }
+                        cancelled = { NurVpnService.isActive },
+                        buildConfig = { link ->
+                            com.nurvpn.app.config.SingBoxConfig.buildFullConfig(link, dns, "", v6, a)
+                        },
+                        totalBudgetMs = totalBudgetMs,
+                        stopAfterSuccess = stopAfterSuccess
+                    )
                 }
             } catch (t: Throwable) {
                 android.util.Log.e("NurVPN", "AI $kind real test xatosi: ${t.message}", t)
@@ -3167,9 +3174,9 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 val a2 = activity as? MainActivity ?: return
                 // Ping bosqichidagi eng yaxshi 5 nomzodni haqiqiy tunnel testidan o'tkazamiz:
                 // aks holda ping javob bergan, lekin tunnel o'tmaydigan config ulanib qoladi.
-                val top = ranked.take(5).mapNotNull { ins -> a2.servers.find { it.link == ins.link } }
+                val top = ranked.mapNotNull { ins -> a2.servers.find { it.link == ins.link } }
                 if (top.isEmpty() || !aiTestRunning.compareAndSet(false, true)) return
-                realTestLinks(a2, top.mapNotNull { it.link }, "server") { delays ->
+                realTestLinks(a2, top.mapNotNull { it.link }, "server", 90000L, 3) { delays ->
                     val a3 = activity as? MainActivity ?: return@realTestLinks
                     if (delays == null) {
                         Toast.makeText(context, R.string.nv_ai_no_result, Toast.LENGTH_LONG).show()

@@ -104,5 +104,11 @@ class RealLoadTesterTest {
         assertTrue("ishlamagan config qizil (9999) bo'lsin",
             home.contains("top[i].ping = if (delays[i] >= 0) delays[i] else 9999"))
         assertTrue("foiz hisoblanadi", home.contains("qualityPct(delays[i], bestDelay)"))
+        assertTrue("umumiy vaqt byudjeti bo'lsin", t.contains("totalBudgetMs"))
+        assertTrue("birinchi muvaffaqiyatda to'xtash bo'lsin", t.contains("stopAfterSuccess"))
+        assertTrue("AI Selector barcha serverlarni tekshirsin",
+            home.contains("val top = ranked.mapNotNull"))
+        assertTrue("Tez ulash barcha serverlarni tekshirsin",
+            home.contains("a.servers.sortedBy { if (it.ping in 1..9998)"))
     }
 }

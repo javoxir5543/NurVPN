@@ -105,13 +105,20 @@ object RealLoadTester {
         ipv6Blocked: Boolean,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
         cancelled: () -> Boolean = { false },
-        buildConfig: ((String) -> org.json.JSONObject)? = null
+        buildConfig: ((String) -> org.json.JSONObject)? = null,
+        // Umumiy vaqt byudjeti: tugasa, qolgan configlar tekshirilmaydi (natija saqlanadi).
+        totalBudgetMs: Long = 0L,
+        // Nechta config o'tgach to'xtash (0 = hammasini tekshirish). Tez ulash uchun 1.
+        stopAfterSuccess: Int = 0
     ): IntArray? {
         if (rawConfs.isEmpty()) return null
         val out = IntArray(rawConfs.size) { -1 }
         val total = rawConfs.size
         var anyOk = false
         var aborted = false
+        var passed = 0
+        val startedAt = SystemClock.elapsedRealtime()
+        val totalDeadline = if (totalBudgetMs > 0) startedAt + totalBudgetMs else Long.MAX_VALUE
         onProgress(0, total)
         val testDir = File(context.filesDir, "aitest")
         val work = File(testDir, "work")
@@ -147,6 +154,7 @@ object RealLoadTester {
                     aborted = true
                     break
                 }
+                if (SystemClock.elapsedRealtime() >= totalDeadline) break
                 val raw = rawConfs[i]
                 val delay = if (raw == null) -1 else try {
                     testOne(srv, client, raw, dns, ipv6Blocked, buildConfig)
@@ -155,8 +163,12 @@ object RealLoadTester {
                     -1
                 }
                 out[i] = delay
-                if (delay >= 0) anyOk = true
+                if (delay >= 0) {
+                    anyOk = true
+                    passed++
+                }
                 onProgress(i + 1, total)
+                if (stopAfterSuccess > 0 && passed >= stopAfterSuccess) break
             }
         } catch (t: Throwable) {
             Log.w(TAG, "AI real server xato: ${t.message}")
@@ -190,16 +202,16 @@ object RealLoadTester {
         // IKKI BOSQICHLI: avval DNSsiz tunnel, keyin haqiqiy domenli internet tekshiriladi.
         val tunnelDelay = probeStage(client, STAGE_TUNNEL_URLS, deadline)
         if (tunnelDelay < 0) {
-            Log.i(TAG, "AI real: 1-bosqich (tunnel) o'tmadi")
+            Log.w(TAG, "AI real: 1-bosqich (tunnel) o'tmadi")
             return -1
         }
         val realDelay = probeStage(client, STAGE_REAL_URLS, deadline)
         if (realDelay < 0) {
-            Log.i(TAG, "AI real: 2-bosqich (real) o'tmadi")
+            Log.w(TAG, "AI real: 2-bosqich (real) o'tmadi")
             return -1
         }
         if (!isConfigEligible(tunnelDelay, realDelay)) return -1
-        Log.i(TAG, "AI real: OK tunnel=${tunnelDelay}ms real=${realDelay}ms")
+        Log.w(TAG, "AI real: OK tunnel=${tunnelDelay}ms real=${realDelay}ms")
         return minOf(tunnelDelay, realDelay)
     }
 
@@ -216,10 +228,10 @@ object RealLoadTester {
                 continue
             }
             if (isProbeSuccess(r.error, r.delay)) {
-                Log.i(TAG, "AI real: ${r.delay}ms ($url)")
+                Log.w(TAG, "AI real: ${r.delay}ms ($url)")
                 return r.delay
             }
-            Log.i(TAG, "AI real: xato=${r.error} delay=${r.delay} ($url)")
+            Log.w(TAG, "AI real: xato=${r.error} delay=${r.delay} ($url)")
         }
         return -1
     }
