@@ -89,4 +89,20 @@ class RealLoadTesterTest {
             home.contains("else 9999"))
         assertTrue("natija saqlanishi kerak", home.contains("AWGStore.save(a, a.awgConfigs)"))
     }
+
+    @Test
+    fun `AI selector va tez ulash faqat real testdan otgan configni ulaydi`() {
+        val t = src("app/src/main/java/com/nurvpn/app/util/RealLoadTester.kt")
+        assertTrue("buildConfig hook bo'lsin", t.contains("buildConfig: ((String) -> org.json.JSONObject)? = null"))
+        val home = src("app/src/main/java/com/nurvpn/app/ui/home/HomeFragment.kt")
+        assertTrue("Xray linklar uchun buildFullConfig ulansin",
+            home.contains("SingBoxConfig.buildFullConfig(link, dns, \"\", v6, a)"))
+        assertTrue("tez ulash real testdan o'tsin",
+            home.contains("candidates.mapNotNull { it.link }, \"fast\""))
+        assertTrue("AI selector real testdan o'tsin",
+            home.contains("top.mapNotNull { it.link }, \"server\""))
+        assertTrue("ishlamagan config qizil (9999) bo'lsin",
+            home.contains("top[i].ping = if (delays[i] >= 0) delays[i] else 9999"))
+        assertTrue("foiz hisoblanadi", home.contains("qualityPct(delays[i], bestDelay)"))
+    }
 }

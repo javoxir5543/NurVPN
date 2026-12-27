@@ -94,6 +94,8 @@ object RealLoadTester {
      * @param rawConfs configlarning raw matni (null - o'tkazib yuboriladi)
      * @param onProgress har bir config tekshirilgach (done, total); fon oqimida chaqiriladi
      * @param cancelled true qaytarsa test to'xtatiladi (masalan, foydalanuvchi VPN'ni yoqdi)
+     * @param buildConfig config JSON'ini quradi; null bo'lsa AWG/MASQUE (`buildAwgConfig`).
+     *                    Xray linklar uchun `buildFullConfig` uzatiladi.
      * @return har bir config uchun kechikish (ms) yoki -1; hech biri ishlamasa yoki bekor qilinsa null
      */
     fun measure(
@@ -102,7 +104,8 @@ object RealLoadTester {
         dns: String,
         ipv6Blocked: Boolean,
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
-        cancelled: () -> Boolean = { false }
+        cancelled: () -> Boolean = { false },
+        buildConfig: ((String) -> org.json.JSONObject)? = null
     ): IntArray? {
         if (rawConfs.isEmpty()) return null
         val out = IntArray(rawConfs.size) { -1 }
@@ -146,7 +149,7 @@ object RealLoadTester {
                 }
                 val raw = rawConfs[i]
                 val delay = if (raw == null) -1 else try {
-                    testOne(srv, client, raw, dns, ipv6Blocked)
+                    testOne(srv, client, raw, dns, ipv6Blocked, buildConfig)
                 } catch (t: Throwable) {
                     Log.w(TAG, "AI real test xato: ${t.message}")
                     -1
@@ -173,9 +176,11 @@ object RealLoadTester {
         client: CommandClient,
         raw: String,
         dns: String,
-        ipv6Blocked: Boolean
+        ipv6Blocked: Boolean,
+        buildConfig: ((String) -> org.json.JSONObject)? = null
     ): Int {
-        val cfg = SingBoxConfig.buildAwgConfig(raw, dns, ipv6Blocked, null)
+        val cfg = buildConfig?.invoke(raw)
+            ?: SingBoxConfig.buildAwgConfig(raw, dns, ipv6Blocked, null)
         // Test uchun TUN kerak emas: faqat outbound/endpoint orqali dial qilinadi
         cfg.put("inbounds", JSONArray())
         cfg.optJSONObject("route")?.put("auto_detect_interface", false)
