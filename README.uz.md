@@ -28,7 +28,8 @@
 - **DNS leak + IPv6 himoya**
 - **QR skaner** — link va AWG config
 - **Ochiq manbalar** — 25+ bepul obuna (butunlay o'chirish mumkin)
-- **AI Selector** — eng yaxshi server avtomatik tanlash
+- **AI Selector** — real ikki bosqichli test; faqat ishlaydigan server ulanadi (TOP-3 va ishlash foizi)
+- **AI AWG / AI MASQUE** — real ikki bosqichli test; faqat eng tez ishlaydigan config ulanadi
 - **Pauza/Davom etish** — notification panel
 - **Quick Settings Tile** — control center
 - **Crypt1 Dekoder** — `incy://crypt1/...` shifrlangan obunalarni ochish

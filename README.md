@@ -28,7 +28,8 @@
 - **DNS leak + IPv6 protection**
 - **QR scanner** — links and AWG configs
 - **Open sources** — 25+ free subscriptions (can be fully disabled/removed)
-- **AI Selector** — auto-select best server
+- **AI Selector** — real two-stage test, connects only a working server (TOP-3 with quality %)
+- **AI AWG / AI MASQUE** — real two-stage test, connects only the fastest working config
 - **Pause/Resume** — notification panel
 - **Quick Settings Tile** — control center
 - **Crypt1 Decoder** — decrypts encrypted `incy://crypt1/...` subscriptions
