@@ -76,4 +76,17 @@ class RealLoadTesterTest {
         }
         error("Fayl topilmadi: $rel")
     }
+
+    @Test
+    fun `AI test tez va ishlamagan config qizil belgilanadi`() {
+        val t = src("app/src/main/java/com/nurvpn/app/util/RealLoadTester.kt")
+        assertTrue("probe timeout 6s bo'lsin", t.contains("PROBE_TIMEOUT_MS = 6000"))
+        assertTrue("config byudjeti 13s bo'lsin", t.contains("CONFIG_BUDGET_MS = 13000"))
+        assertFalse("sekin 1.0.0.1 zaxira probi qaytmasin",
+            t.contains("http://1.0.0.1/"))
+        val home = src("app/src/main/java/com/nurvpn/app/ui/home/HomeFragment.kt")
+        assertTrue("ishlamagan config qizil belgi (9999) olishi kerak",
+            home.contains("else 9999"))
+        assertTrue("natija saqlanishi kerak", home.contains("AWGStore.save(a, a.awgConfigs)"))
+    }
 }

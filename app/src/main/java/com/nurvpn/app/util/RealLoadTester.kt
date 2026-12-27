@@ -45,10 +45,10 @@ object RealLoadTester {
     private const val TAG = "NurVPN-AI"
 
     /** Bitta URL probe uchun maksimal kutish (ms). AWG qo'l siqishi sekin bo'lishi mumkin. */
-    private const val PROBE_TIMEOUT_MS = 8000
+    private const val PROBE_TIMEOUT_MS = 6000
 
     /** Bitta config uchun ikki bosqichga jami byudjet (ms). */
-    private const val CONFIG_BUDGET_MS = 16000
+    private const val CONFIG_BUDGET_MS = 13000
 
     /**
      * IKKI BOSQICHLI test — config faqat IKKALASIDAN o'tsa "ishlaydi" hisoblanadi.
@@ -58,9 +58,10 @@ object RealLoadTester {
      *
      * Ilgari bitta muvaffaqiyatli URL yetarli edi va 5s timeout ko'p config'larni noto'g'ri rad etardi.
      */
+    // Bitta IP probe yetarli: ikkinchi URL har bir ishlamagan config uchun
+    // qo'shimcha 8s sarflaydi va AI testini cho'zadi (1.1.1.1 yetib boradi).
     private val STAGE_TUNNEL_URLS = arrayOf(
-        "http://1.1.1.1/",
-        "http://1.0.0.1/"
+        "http://1.1.1.1/"
     )
     private val STAGE_REAL_URLS = arrayOf(
         "https://www.gstatic.com/generate_204",

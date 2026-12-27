@@ -2459,6 +2459,8 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             return
         }
         val best = a.servers.filter { it.ping > 0 }.minByOrNull { it.ping } ?: a.servers[0]
+        com.nurvpn.app.core.LogBuffer.add(
+            "TEZ ULASH: ${a.servers.size} server, ${a.subscriptions.size} obuna; tanlandi ${best.displayName()}")
         val wasRunning = a.isRunning
         a.selectServer(best)  // isRunning bo'lsa avtomatik restart qiladi
         a.protocol = MainActivity.PROTO_XRAY
@@ -3051,9 +3053,15 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                     if (!isAdded) return@runOnUiThread
                     // Foydalanuvchi test paytida o'zi VPN yoqqan bo'lsa — uning tanloviga tegmaymiz.
                     if (NurVpnService.isActive && !stopFailed) return@runOnUiThread
-                    for (i in list.indices) list[i].ping = delays?.getOrElse(i) { -1 } ?: -1
+                    // Natijani ro'yxatga yozamiz: o'tganlar ms (yashil/sariq), o'tmaganlar 9999 (qizil ✕).
+                    // delays == null — test tugamadi (bekor qilindi/stop xatosi): eski qiymatlar qoladi.
+                    if (delays != null) {
+                        for (i in list.indices) list[i].ping = if (delays[i] >= 0) delays[i] else 9999
+                        AWGStore.save(a, a.awgConfigs)
+                    }
                     val bi = RealLoadTester.pickBest(delays)
                     if (bi < 0) {
+                        refresh()
                         Toast.makeText(a, R.string.nv_ai_no_result, Toast.LENGTH_LONG).show()
                         return@runOnUiThread
                     }
@@ -3080,6 +3088,8 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             return
         }
         Toast.makeText(context, R.string.toast_ai_analyzing, Toast.LENGTH_SHORT).show()
+        com.nurvpn.app.core.LogBuffer.add(
+            "AI SELECTOR: ${a.servers.size} server, ${a.subscriptions.size} obuna tekshiriladi")
         ai?.selectBest(a.servers, object : AIServerSelector.Listener {
             override fun onAnalysisStart() {}
             override fun onServerScored(s: ServerItem, score: Double) {}

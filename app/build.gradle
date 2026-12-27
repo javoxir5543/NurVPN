@@ -39,8 +39,8 @@ android {
         applicationId "com.nurvpn.app"
         minSdk 24
         targetSdk 34
-        versionCode 29
-        versionName "1.12.7"   // ★ v1.12.7: UI holati xizmatdan bevosita yangilanadi + AI test platformasi tuzatildi
+        versionCode 30
+        versionName "1.12.8"   // ★ v1.12.8: AI test tezroq (bitta tunnel probe) + ishladi/ishlamadi belgisi
         ndk {
             debugSymbolLevel = "NONE"
         }
