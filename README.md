@@ -56,6 +56,7 @@
 
 <p align="center">
   <img src="docs/screenshots/07_sources2.jpg" width="220">
+  <img src="docs/screenshots/08_ai_selector.jpg" width="220">
 </p>
 
 ---
