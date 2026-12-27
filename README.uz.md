@@ -73,27 +73,11 @@
 
 ### Manbadan qurish
 
-1. Repozitoriyni klonlash:
+Dasturchilar uchun to'liq qo'llanma: [docs/BUILDING.md](docs/BUILDING.md).
+
 ```bash
-git clone https://github.com/javoxir5543/NurVPN.git
-cd NurVPN
-```
-
-2. `libbox.aar` qo'shish (majburiy):
-VPN yadrosi (`libbox.aar`) katta fayl bo'lgani uchun Git'da saqlanmaydi.
-- **Releases** bo'limidan `libbox.aar` ni yuklab oling.
-- `app/libs/libbox.aar` ga qo'ying.
-
-3. Imzolash sozlamasi — loyiha ildizida `keystore.properties` yarating:
-```properties
-storeFile=keystore/my-release.jks
-storePassword=yourpassword
-keyAlias=myalias
-keyPassword=yourpassword
-```
-
-4. Release APK yig'ish:
-```bash
+git clone https://github.com/javoxir5543/NurVPN.git && cd NurVPN
+# libbox.aar (Releases'dan) -> app/libs/ ; keystore.properties -> loyiha ildizi
 ./gradlew assembleRelease
 ```
 

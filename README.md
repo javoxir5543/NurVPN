@@ -73,27 +73,11 @@
 
 ### Build from source
 
-1. Clone the repository:
+Developers: full steps are in [docs/BUILDING.md](docs/BUILDING.md).
+
 ```bash
-git clone https://github.com/javoxir5543/NurVPN.git
-cd NurVPN
-```
-
-2. Add libbox.aar (required):
-The VPN core (`libbox.aar`) is not tracked in Git due to its size.
-- Download `libbox.aar` from the **Releases** page.
-- Put it in `app/libs/libbox.aar`.
-
-3. Signing config — create `keystore.properties` in the project root:
-```properties
-storeFile=keystore/my-release.jks
-storePassword=yourpassword
-keyAlias=myalias
-keyPassword=yourpassword
-```
-
-4. Build the release APK:
-```bash
+git clone https://github.com/javoxir5543/NurVPN.git && cd NurVPN
+# libbox.aar (from Releases) -> app/libs/ ; keystore.properties -> project root
 ./gradlew assembleRelease
 ```
 
