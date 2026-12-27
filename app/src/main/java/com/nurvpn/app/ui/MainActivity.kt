@@ -92,8 +92,56 @@ class MainActivity : AppCompatActivity() {
             if (res.resultCode == android.app.Activity.RESULT_OK) doStartVpn()
         }
 
-    private var stateReceiver: BroadcastReceiver? = null
     private var dbgReceiver: BroadcastReceiver? = null
+
+    /** Xizmat holati (TunnelState.notifyServiceState) → UI yangilanadi. */
+    private val stateListener: (String, String?) -> Unit = { state, err ->
+        runOnUiThread {
+            if (!isDestroyed) handleServiceState(state, err)
+        }
+    }
+
+    private fun handleServiceState(state: String?, err: String?) {
+        when (state) {
+            "connected" -> {
+                isRunning = true; TunnelState.isConnected = true
+                connectStart = System.currentTimeMillis()
+            }
+            "reconnecting" -> {
+                // ★ Tarmoq almashganda — "Ulanmoqda..." holati
+                isRunning = false; connectStart = 0; TunnelState.isConnected = false
+                android.util.Log.i("NurVPN-DBG", "UI: qayta ulanmoqda (network switch)")
+            }
+            "disconnected" -> {
+                isRunning = false; connectStart = 0; TunnelState.isConnected = false
+            }
+            "error" -> {
+                isRunning = false; connectStart = 0; TunnelState.isConnected = false
+                Toast.makeText(this@MainActivity,
+                    getString(R.string.toast_error_prefix, err),
+                    Toast.LENGTH_LONG).show()
+            }
+            "sub_info" -> {
+                // NV-SUB-07: xizmat obuna limitini yangiladi - xotiradagi nusxalarga ko'chiramiz
+                try {
+                    val fresh = com.nurvpn.app.storage.SubscriptionStore.load(this@MainActivity)
+                    for (f in fresh) subscriptions.find { it.id == f.id }?.let {
+                        it.trafficUsed = f.trafficUsed
+                        it.trafficTotal = f.trafficTotal
+                        it.expireAt = f.expireAt
+                    }
+                } catch (_: Throwable) { }
+                (serversFragment as? ServersFragment)?.refresh()
+            }
+        }
+        // ★ TUZATISH #12: holat keldi — UI flag'ini ochamiz
+        endStateUpdate()
+        // NV-BATT-01: ilova fonda (STARTED emas) bo'lsa UI'ni qayta chizmaymiz;
+        // HomeFragment.onResume() qaytganda o'zi refresh() qiladi.
+        if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+            refreshHome()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // LANG_AUTO_FIX_V113: Tilni avtomatik aniqlash (EN zaxira bilan)
@@ -347,56 +395,7 @@ class MainActivity : AppCompatActivity() {
             }
             true
         }
-        val receiver = object : BroadcastReceiver() {
-            override fun onReceive(ctx: Context?, intent: Intent?) {
-                when (intent?.getStringExtra(EXTRA_STATE)) {
-                    "connected" -> {
-                        isRunning = true; TunnelState.isConnected = true
-                        connectStart = System.currentTimeMillis()
-                    }
-                    "reconnecting" -> {
-                        // ★ Tarmoq almashganda — "Ulanmoqda..." holati
-                        isRunning = false; connectStart = 0; TunnelState.isConnected = false
-                        android.util.Log.i("NurVPN-DBG", "UI: qayta ulanmoqda (network switch)")
-                    }
-                    "disconnected" -> {
-                        isRunning = false; connectStart = 0; TunnelState.isConnected = false
-                    }
-                    "error" -> {
-                        isRunning = false; connectStart = 0; TunnelState.isConnected = false
-                        Toast.makeText(this@MainActivity,
-                            getString(R.string.toast_error_prefix, intent.getStringExtra(EXTRA_ERR)),
-                            Toast.LENGTH_LONG).show()
-                    }
-                    "sub_info" -> {
-                        // NV-SUB-07: xizmat obuna limitini yangiladi - xotiradagi nusxalarga ko'chiramiz
-                        try {
-                            val fresh = com.nurvpn.app.storage.SubscriptionStore.load(this@MainActivity)
-                            for (f in fresh) subscriptions.find { it.id == f.id }?.let {
-                                it.trafficUsed = f.trafficUsed
-                                it.trafficTotal = f.trafficTotal
-                                it.expireAt = f.expireAt
-                            }
-                        } catch (_: Throwable) { }
-                        (serversFragment as? ServersFragment)?.refresh()
-                    }
-                }
-                // ★ TUZATISH #12: broadcast keldi — UI flag'ini ochamiz
-                endStateUpdate()
-                // NV-BATT-01: ilova fonda (STARTED emas) bo'lsa UI'ni qayta chizmaymiz;
-                // HomeFragment.onResume() qaytganda o'zi refresh() qiladi.
-                if (this@MainActivity.lifecycle.currentState
-                        .isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
-                    refreshHome()
-                }
-            }
-        }
-
-        stateReceiver = receiver
-
-        androidx.core.content.ContextCompat.registerReceiver(
-            this, receiver, IntentFilter(ACTION_BROADCAST),
-            androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED)
+        TunnelState.addListener(stateListener)
 
         // (adb debug receiver xavfsizlik uchun olib tashlandi)
         // TEST KOD OLIB TASHLANDI
@@ -1034,13 +1033,10 @@ class MainActivity : AppCompatActivity() {
         mainHandler.removeCallbacksAndMessages(null)
         restartHandler.removeCallbacksAndMessages(null)
         try {
-            stateReceiver?.let { unregisterReceiver(it) }
-        } catch (ignored: Throwable) {}
-        try {
             dbgReceiver?.let { unregisterReceiver(it) }
             dbgReceiver = null
         } catch (ignored: Throwable) {}
-        stateReceiver = null
+        TunnelState.removeListener(stateListener)
     }
 }
 

@@ -16,6 +16,7 @@ import io.nekohasekai.libbox.LocalDNSTransport
 import io.nekohasekai.libbox.NeighborUpdateListener
 import io.nekohasekai.libbox.NetworkInterfaceIterator
 import io.nekohasekai.libbox.Notification
+import io.nekohasekai.libbox.NetworkInterface as BoxNetworkInterface
 import io.nekohasekai.libbox.OverrideOptions
 import io.nekohasekai.libbox.PlatformInterface
 import io.nekohasekai.libbox.PlatformUser
@@ -126,8 +127,9 @@ object RealLoadTester {
             runCatching { testDir.deleteRecursively() }
             return null
         }
+        val platform = TestPlatform(context.applicationContext)
         val srv = try {
-            Libbox.newCommandServer(SERVER_HANDLER, PLATFORM)
+            Libbox.newCommandServer(SERVER_HANDLER, platform)
         } catch (t: Throwable) {
             Log.w(TAG, "AI real server xato: ${t.message}")
             runCatching { testDir.deleteRecursively() }
@@ -158,6 +160,7 @@ object RealLoadTester {
         } finally {
             runCatching { srv.closeService() }
             runCatching { srv.close() }
+            runCatching { platform.release() }
             runCatching { testDir.deleteRecursively() }
         }
         return if (!aborted && anyOk) out else null
@@ -225,20 +228,140 @@ object RealLoadTester {
         override fun writeDebugMessage(message: String) {}
     }
 
-    /** Minimal platform: test configida TUN/inbound yo'q, faqat dialer ishlaydi. */
-    private val PLATFORM = object : PlatformInterface {
+    /**
+     * Test platform: TUN/inbound yo'q, lekin Android'ning haqiqiy interfeyslari va
+     * default-interface monitor'i beriladi. Aks holda sing-box "missing default interface"
+     * deb tarmoqni pause qiladi va WireGuard/AWG endpoint'i ishlamaydi.
+     */
+    private class TestPlatform(private val ctx: Context) : PlatformInterface {
+        private val cm = ctx.getSystemService(Context.CONNECTIVITY_SERVICE)
+            as android.net.ConnectivityManager
+        private val callbacks = java.util.concurrent.ConcurrentHashMap<
+            InterfaceUpdateListener, android.net.ConnectivityManager.NetworkCallback>()
+
+        private fun isTunOrVpn(name: String, caps: android.net.NetworkCapabilities?): Boolean =
+            name.startsWith("tun") || name.startsWith("ppp") || name.startsWith("ipsec") ||
+                (caps?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN) == true)
+
+        private fun pushDefault(l: InterfaceUpdateListener) {
+            try {
+                var bestName: String? = null
+                var bestIdx = 0
+                var bestMetered = false
+                for (n in cm.allNetworks) {
+                    val lp = cm.getLinkProperties(n) ?: continue
+                    val name = lp.interfaceName ?: continue
+                    val caps = cm.getNetworkCapabilities(n) ?: continue
+                    if (isTunOrVpn(name, caps)) continue
+                    if (!caps.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) continue
+                    bestName = name
+                    bestIdx = java.net.NetworkInterface.getByName(name)?.index ?: 0
+                    bestMetered = !caps.hasCapability(
+                        android.net.NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    if (caps.hasCapability(
+                            android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED)) break
+                }
+                if (!bestName.isNullOrEmpty()) {
+                    l.updateDefaultInterface(bestName, bestIdx, bestMetered, false)
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "TEST default iface xato: ${t.message}")
+            }
+        }
+
+        override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
+            if (listener == null) return
+            try {
+                pushDefault(listener)
+                val cb = object : android.net.ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: android.net.Network) { pushDefault(listener) }
+                    override fun onLost(network: android.net.Network) { pushDefault(listener) }
+                    override fun onLinkPropertiesChanged(
+                        network: android.net.Network, lp: android.net.LinkProperties
+                    ) { pushDefault(listener) }
+                }
+                val req = android.net.NetworkRequest.Builder()
+                    .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                    .build()
+                callbacks.put(listener, cb)?.let { runCatching { cm.unregisterNetworkCallback(it) } }
+                cm.registerNetworkCallback(req, cb)
+            } catch (t: Throwable) {
+                Log.w(TAG, "TEST monitor start xato: ${t.message}")
+            }
+        }
+
+        override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener?) {
+            val cb = callbacks.remove(listener) ?: return
+            runCatching { cm.unregisterNetworkCallback(cb) }
+        }
+
+        fun release() {
+            for (cb in callbacks.values) runCatching { cm.unregisterNetworkCallback(cb) }
+            callbacks.clear()
+        }
+
+        override fun getInterfaces(): NetworkInterfaceIterator {
+            val list = ArrayList<BoxNetworkInterface>()
+            try {
+                for (jni in java.util.Collections.list(
+                        java.net.NetworkInterface.getNetworkInterfaces())) {
+                    try {
+                        if (jni.isLoopback || !jni.isUp) continue
+                        val ni = BoxNetworkInterface()
+                        ni.setName(jni.name)
+                        ni.setIndex(jni.index)
+                        ni.setMTU(if (jni.mtu > 0) jni.mtu else 1500)
+                        var flags = 0x1
+                        if (jni.supportsMulticast()) flags = flags or 0x1000
+                        ni.setFlags(flags)
+                        val addrs = ArrayList<String>()
+                        for (ifa in jni.interfaceAddresses) {
+                            val ia = ifa.address ?: continue
+                            val ha = ia.hostAddress ?: continue
+                            addrs.add("${ha.substringBefore("%")}/${ifa.networkPrefixLength.toInt()}")
+                        }
+                        ni.setAddresses(stringIter(addrs))
+                        ni.setDNSServer(stringIter(emptyList()))
+                        ni.setMetered(false)
+                        ni.setType(when {
+                            jni.name.startsWith("wlan") -> 0
+                            jni.name.startsWith("rmnet") ||
+                                jni.name.startsWith("ccmni") ||
+                                jni.name.startsWith("pdp") -> 1
+                            jni.name.startsWith("eth") -> 2
+                            else -> 3
+                        })
+                        list.add(ni)
+                    } catch (_: Throwable) {}
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "TEST interfaces xato: ${t.message}")
+            }
+            return object : NetworkInterfaceIterator {
+                private var i = 0
+                override fun hasNext(): Boolean = i < list.size
+                override fun next(): BoxNetworkInterface = list[i++]
+            }
+        }
+
+        private fun stringIter(list: List<String>) = object : StringIterator {
+            private var i = 0
+            override fun hasNext(): Boolean = i < list.size
+            override fun next(): String = list[i++]
+            override fun len(): Int = list.size
+        }
+
         override fun autoDetectInterfaceControl(fd: Int) {}
         override fun cancelNotification(key: String, id: Int) {}
         override fun checkPlatformShell() {}
         override fun clearDNSCache() {}
-        override fun closeDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {}
         override fun closeNeighborMonitor(listener: NeighborUpdateListener) {}
         override fun createBridge(options: BridgeOptions): BridgeSession? = null
         override fun findConnectionOwner(
             ipProtocol: Int, sourceAddress: String, sourcePort: Int,
             destinationAddress: String, destinationPort: Int
         ): ConnectionOwner? = null
-        override fun getInterfaces(): NetworkInterfaceIterator? = EMPTY_INTERFACES
         override fun includeAllNetworks(): Boolean = false
         override fun localDNSTransport(): LocalDNSTransport? = null
         override fun lookupSFTPServer(): String? = null
@@ -252,7 +375,6 @@ object RealLoadTester {
         override fun readWIFIState(): WIFIState? = null
         override fun registerMyInterface(name: String) {}
         override fun sendNotification(notification: Notification) {}
-        override fun startDefaultInterfaceMonitor(listener: InterfaceUpdateListener) {}
         override fun startNeighborMonitor(listener: NeighborUpdateListener) {}
         override fun tailscaleHostname(): String? = null
         override fun underNetworkExtension(): Boolean = false
@@ -260,10 +382,5 @@ object RealLoadTester {
         override fun usePlatformBridge(): Boolean = false
         override fun usePlatformShell(): Boolean = false
         override fun useProcFS(): Boolean = false
-    }
-
-    private val EMPTY_INTERFACES = object : NetworkInterfaceIterator {
-        override fun hasNext(): Boolean = false
-        override fun next(): io.nekohasekai.libbox.NetworkInterface? = null
     }
 }

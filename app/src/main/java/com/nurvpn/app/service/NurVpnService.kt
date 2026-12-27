@@ -1527,8 +1527,7 @@ class NurVpnService : VpnService() {
                 limitRecheckLink = null
                 Log.i(TAG, "LIMIT: obuna yangilandi - qayta ulanamiz")
                 updateNotification(getString(R.string.nv_notif_limit_renewed), withActions = true)
-                sendBroadcast(Intent(MainActivity.ACTION_BROADCAST).setPackage(packageName)
-                    .putExtra(MainActivity.EXTRA_STATE, "sub_info"))
+                TunnelState.notifyServiceState("sub_info")
                 scheduleNetworkRestart(1000L)
             } else if (limitRecheckIdx + 1 < limitRecheckMinutes.size) {
                 limitRecheckIdx++
@@ -1709,6 +1708,7 @@ class NurVpnService : VpnService() {
             "connected" -> TunnelState.isConnected = true
             "disconnected", "error", "paused" -> TunnelState.isConnected = false
         }
+        TunnelState.notifyServiceState(state, err)
 
         val i = Intent(MainActivity.ACTION_BROADCAST)
         i.setPackage(packageName)
