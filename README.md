@@ -68,7 +68,7 @@
 3. Install it
 
 > **Google Play Protect warning?** NurVPN is distributed outside Google Play, so Play Protect may show *"Unsafe app blocked"*. Tap **Install anyway** / **More details → Install anyway**. This is a normal warning for sideloaded apps, not a virus report. To remove it completely, publish the app on Google Play or submit an appeal:
-> https://support.google.com/googleplay/contact/play_protect_appeal
+> https://play.google.com/console/u/0/developers/playprotectappeal
 > Explain: open-source VPN client (GPLv3), no malware, source code is public.
 
 ### Build from source
