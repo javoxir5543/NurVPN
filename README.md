@@ -4,7 +4,7 @@
 
 [English](README.md) | [O'zbekcha](README.uz.md) | [Русский](README.ru.md)
 
-![Kotlin](https://img.shields.io/badge/Kotlin-1.9-blueviolet?logo=kotlin)
+![Kotlin](https://img.shields.io/badge/Kotlin-1.9.20-blueviolet?logo=kotlin)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-green?logo=android)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
 ![Version](https://img.shields.io/badge/version-1.12.8-blue)
@@ -47,30 +47,35 @@
 2. Download **NurVPN-v1.12.8-release.apk** (modern phones)
 3. Install it
 
-> **Google Play Protect warning?** NurVPN is distributed outside Google Play, so Play Protect may show *"Unsafe app blocked"*. Tap **Install anyway** / **More details → Install anyway**. This is a normal warning for sideloaded apps, not a virus report. To remove it completely, publish the app on Google Play or submit an appeal:
+> **Google Play Protect warning?** NurVPN is distributed outside Google Play, so Play Protect may show *"Unsafe app blocked"*. Tap **Install anyway** / **More details → Install anyway**. This is a normal warning for sideloaded apps, not a virus report. To remove it completely, publish the app on Google Play, or submit an appeal (requires a Google Play developer account):
 > https://play.google.com/console/u/0/developers/playprotectappeal
 > Explain: open-source VPN client (GPLv3), no malware, source code is public.
 
 ### Build from source
 
 1. Clone the repository:
+```bash
 git clone https://github.com/javoxir5543/NurVPN.git
 cd NurVPN
+```
 
-2. Add libbox.aar (Required!):
-The core VPN engine (libbox.aar) is not tracked in Git due to its size.
-- Download libbox.aar from the releases page.
-- Place it in app/libs/libbox.aar.
+2. Add libbox.aar (required):
+The VPN core (`libbox.aar`) is not tracked in Git due to its size.
+- Download `libbox.aar` from the **Releases** page.
+- Put it in `app/libs/libbox.aar`.
 
-3. Setup Signing Config:
-Create a keystore.properties file in the root directory:
+3. Signing config — create `keystore.properties` in the project root:
+```properties
 storeFile=keystore/my-release.jks
 storePassword=yourpassword
 keyAlias=myalias
 keyPassword=yourpassword
+```
 
-4. Build the APK:
-./gradlew assembleDebug
+4. Build the release APK:
+```bash
+./gradlew assembleRelease
+```
 
 ---
 
@@ -87,7 +92,7 @@ keyPassword=yourpassword
 ## Tech Stack
 
 - **Language**: Kotlin
-- **UI**: Material 3, View Binding
+- **UI**: Material 3 (XML layouts)
 - **Core**: sing-box v1.14.3-lx.18 (libbox.aar)
 - **QR**: ZXing
 - **Min SDK**: 24 (Android 7.0)
@@ -111,6 +116,10 @@ keyPassword=yourpassword
 - AI AWG / AI MASQUE: two-stage real test; dead configs marked with red ❌, working ones show quality %
 - Service state reaches the UI directly (TunnelState listener) — no more "disconnected" while VPN is up
 - Google Play Protect note and README available in EN/UZ/RU
+
+### v1.9 – v1.12.7
+
+- Additions and fixes across releases: MASQUE/WireGuard improvements, kill-switch, subscription limits, AI Selector and AI AWG/AI MASQUE real-test flow, UI and stability fixes
 
 ### v1.8 (2026-10-15)
 

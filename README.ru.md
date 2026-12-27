@@ -4,7 +4,7 @@
 
 [English](README.md) | [O'zbekcha](README.uz.md) | [Русский](README.ru.md)
 
-![Kotlin](https://img.shields.io/badge/Kotlin-1.9-blueviolet?logo=kotlin)
+![Kotlin](https://img.shields.io/badge/Kotlin-1.9.20-blueviolet?logo=kotlin)
 ![Android](https://img.shields.io/badge/Android-7.0%2B-green?logo=android)
 ![License](https://img.shields.io/badge/License-GPLv3-blue)
 ![Version](https://img.shields.io/badge/version-1.12.8-blue)
@@ -47,17 +47,35 @@
 2. Скачайте **NurVPN-v1.12.8-release.apk**
 3. Установите
 
-> **Предупреждение Google Play Protect?** NurVPN распространяется вне Google Play, поэтому Play Protect может показать *"Опасное приложение заблокировано"*. Нажмите **Всё равно установить** / **Подробнее → Всё равно установить**. Это обычное предупреждение для приложений, установленных не из Play, а не сообщение о вирусе. Чтобы убрать его полностью, нужно опубликовать приложение в Google Play или подать апелляцию:
+> **Предупреждение Google Play Protect?** NurVPN распространяется вне Google Play, поэтому Play Protect может показать *"Опасное приложение заблокировано"*. Нажмите **Всё равно установить** / **Подробнее → Всё равно установить**. Это обычное предупреждение для приложений, установленных не из Play, а не сообщение о вирусе. Чтобы убрать его полностью, нужно опубликовать приложение в Google Play или подать апелляцию (требуется аккаунт разработчика Google Play):
 > https://play.google.com/console/u/0/developers/playprotectappeal
 > Укажите: VPN-клиент с открытым исходным кодом (GPLv3), вредоносного кода нет, исходники публичны.
 
 ### Сборка из исходников
 
-    git clone https://github.com/javoxir5543/NurVPN.git
-    cd NurVPN
-    ./gradlew assembleRelease
+1. Клонируйте репозиторий:
+```bash
+git clone https://github.com/javoxir5543/NurVPN.git
+cd NurVPN
+```
 
-**Примечание:** `libbox.aar` не хранится в Git (большой файл). Скачайте его из **Releases** и положите в `app/libs/libbox.aar`. Для release-сборки создайте `keystore.properties` со своим signing config.
+2. Добавьте `libbox.aar` (обязательно):
+VPN-ядро (`libbox.aar`) не хранится в Git из-за размера.
+- Скачайте `libbox.aar` со страницы **Releases**.
+- Положите его в `app/libs/libbox.aar`.
+
+3. Настройка подписи — создайте `keystore.properties` в корне проекта:
+```properties
+storeFile=keystore/my-release.jks
+storePassword=yourpassword
+keyAlias=myalias
+keyPassword=yourpassword
+```
+
+4. Соберите release APK:
+```bash
+./gradlew assembleRelease
+```
 
 ---
 
@@ -74,7 +92,7 @@
 ## Технологии
 
 - **Язык**: Kotlin
-- **UI**: Material 3, View Binding
+- **UI**: Material 3 (XML layouts)
 - **Ядро**: sing-box v1.14.3-lx.18 (libbox.aar)
 - **QR**: ZXing
 - **Min SDK**: 24 (Android 7.0)
@@ -98,6 +116,10 @@
 - AI AWG / AI MASQUE: двухэтапный реальный тест; нерабочие помечаются красным ❌, рабочие показывают процент
 - Состояние сервиса доходит до UI напрямую (TunnelState listener) — больше нет «не подключено» при работающем VPN
 - Примечание Google Play Protect и README на EN/UZ/RU
+
+### v1.9 – v1.12.7
+
+- Дополнения и исправления по версиям: улучшения MASQUE/WireGuard, kill-switch, лимиты подписок, реальный тест AI Selector и AI AWG/AI MASQUE, исправления UI и стабильности
 
 ### v1.8 (2026-10-15)
 

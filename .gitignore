@@ -16,14 +16,6 @@ captures/
 !debug.keystore
 keystore.properties
 keystore/
-privateKey
-publicKey
-sni
-server
-port
-mtu
-ip
-ipv6
 
 # === Katta binar fayllar ===
 *.aar
@@ -35,7 +27,7 @@ app/libs/libbox.aar.bak*
 # === Backup fayllar ===
 *.bak
 *.bak_*
-*~ 
+*~
 .*_bk_*
 .arm64_bk_*
 .awg_checkbox_bk_*
@@ -57,5 +49,7 @@ keystore/
 tools/
 
 # Log fayllar (adb logcat)
-log
 *.log
+
+# Lokal ish hujjatlari (GitHub'ga chiqmaydi)
+docs/handoff/
