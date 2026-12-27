@@ -68,7 +68,7 @@
 3. O'rnating
 
 > **Google Play Protect ogohlantirishi?** NurVPN Google Play'dan tashqarida tarqatiladi, shuning uchun Play Protect *"Xavfli ilova bloklandi"* deb ko'rsatishi mumkin. **Baribir o'rnatish** / **Batafsil → Baribir o'rnatish** ni tanlang. Bu yon yuklangan (sideload) ilovalar uchun odatiy ogohlantirish, virus haqidagi xabar emas. Butunlay olib tashlash uchun ilovani Google Play'ga chiqarish yoki apellyatsiya yuborish kerak:
-> https://support.google.com/googleplay/android-developer/contact/unsupported_app_appeal
+> https://support.google.com/googleplay/contact/play_protect_appeal
 > Tushuntiring: ochiq kodli VPN klient (GPLv3), zararli dastur yo'q, manba kodi ommaviy.
 
 ### Manbadan qurish
