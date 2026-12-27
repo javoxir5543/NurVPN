@@ -17,7 +17,7 @@
 
 ## Xususiyatlar
 
-- **18 ta protokol**: VLESS Reality, VLESS, VMess, Trojan, Shadowsocks, Hysteria, Hysteria2, TUIC, WireGuard, AmneziaWG 1.x/2.x/3.x, MASQUE, AnyTLS, ShadowTLS, SSH, SOCKS, HTTP/HTTPS, NaiveProxy
+- **16+ ta protokol**: VLESS (Reality bilan), VMess, Trojan, Shadowsocks, ShadowsocksR, Hysteria2, TUIC, Juicity, WireGuard, AmneziaWG 1.x/2.x/3.x, MASQUE, AnyTLS, ShadowTLS, SSH, SOCKS5, HTTP/HTTPS proxy
 - **Zamonaviy UI** — Material 3, qora-yashil + lime
 - **Real-time trafik** — yuqoriga/pastga B/s
 - **3 til**: O'zbek, Rus, Ingliz
@@ -27,7 +27,7 @@
 - **Split Tunneling** — Whitelist/Blacklist
 - **DNS leak + IPv6 himoya**
 - **QR skaner** — link va AWG config
-- **Ochiq manbalar** — 10+ bepul obuna (butunlay o'chirish mumkin)
+- **Ochiq manbalar** — 25+ bepul obuna (butunlay o'chirish mumkin)
 - **AI Selector** — eng yaxshi server avtomatik tanlash
 - **Pauza/Davom etish** — notification panel
 - **Quick Settings Tile** — control center
@@ -36,26 +36,6 @@
 - **Biometrik qulf** — shifrlangan obunalar uchun barmoq izi/yuz himoyasi
 - **HWID** — incy-style qurilma identifikatsiyasi
 - **Provayder nomi** — `profile-title` header'dan avtomatik o'qiladi
-
----
-
-## 📸 Skrinshotlar
-
-<p align="center">
-  <img src="docs/screenshots/01_home_off.jpg" width="220">
-  <img src="docs/screenshots/02_home_on.jpg" width="220">
-  <img src="docs/screenshots/03_servers.jpg" width="220">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/04_settings.jpg" width="220">
-  <img src="docs/screenshots/05_security.jpg" width="220">
-  <img src="docs/screenshots/06_sources.jpg" width="220">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/07_sources2.jpg" width="220">
-</p>
 
 ---
 
@@ -77,7 +57,7 @@
     cd NurVPN
     ./gradlew assembleRelease
 
-**Eslatma:** `libbox.aar` allaqachon `app/libs/`da mavjud. Release build uchun `keystore.properties` fayl yaratishingiz kerak.
+**Eslatma:** `libbox.aar` Git'da saqlanmaydi (katta fayl). Uni **Releases** bo'limidan yuklab, `app/libs/libbox.aar` ga qo'ying. Release build uchun `keystore.properties` yaratishingiz kerak.
 
 ---
 
@@ -112,6 +92,13 @@
 
 ## 📝 O'zgarishlar tarixi
 
+### v1.12.8 (2026-12-27)
+
+- AI Selector / ⚡ Tez ulash: BARCHA serverlar real ikki bosqichli testdan o'tadi; faqat ishlaydigan config ulanadi
+- AI AWG / AI MASQUE: ikki bosqichli real test; o'lik configlar qizil ❌, ishlaydiganlar foiz bilan
+- Xizmat holati UI'ga bevosita yetadi (TunnelState listener) — VPN ishlab turganda "ulanmagan" ko'rinmaydi
+- Google Play Protect izohi va README EN/UZ/RU tillarida
+
 ### v1.8 (2026-10-15)
 
 - **HWID tizimi** (incy-style) — salt + Build.* → SHA-256 → 30 belgi
@@ -122,10 +109,10 @@
 - **YAML parser** — flat proxies qo'llab-quvvatlash
 - **Provayder nomi** — `profile-title` header'dan o'qiladi
 - **AWG Config** — checkbox muammosi tuzatildi
-- **Tarjimalar** — UZ va RU to'liq (370 string)
+- **Tarjimalar** — UZ va RU to'liq (484 string)
 - **Yangi keystore** (xavfsizlik yangilanishi — eski oshkor bo'lgan)
 
-### v1.8
+### v1.0
 
 - Birinchi ommaviy versiya
 
@@ -166,18 +153,3 @@ Pull request va issue'lar xush kelibsiz!
 
 Agar foydali bo'lsa — star bosing!
 
----
-
-## 🚊 Kod Hujjatlari
-
-Loyihaning barcha kod fayllari MD formatida hujjatlashtirilgan:
-
-**📂 [docs/code/](docs/code)** — 111 ta fayl
-
-Tarkibi:
-- `app/src/main/java/` — Kotlin kod (backend, parser, UI, service)
-- `app/src/main/res/` — XML resurslar (layout, strings, drawable)
-- `app/build.gradle` + `proguard-rules.pro`
-- Root Gradle fayllar (build, settings, properties)
-
-Har bir fayl — sarlavha va kod bloki bilan. GitHub'da to'g'ridan-to'g'ri o'qish mumkin.

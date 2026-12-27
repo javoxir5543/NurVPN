@@ -17,7 +17,7 @@
 
 ## Возможности
 
-- **18 протоколов**: VLESS Reality, VLESS, VMess, Trojan, Shadowsocks, Hysteria, Hysteria2, TUIC, WireGuard, AmneziaWG 1.x/2.x/3.x, MASQUE, AnyTLS, ShadowTLS, SSH, SOCKS, HTTP/HTTPS, NaiveProxy
+- **16+ протоколов**: VLESS (с Reality), VMess, Trojan, Shadowsocks, ShadowsocksR, Hysteria2, TUIC, Juicity, WireGuard, AmneziaWG 1.x/2.x/3.x, MASQUE, AnyTLS, ShadowTLS, SSH, SOCKS5, HTTP/HTTPS-прокси
 - **Современный UI** — Material 3, тёмно-зелёный + лайм
 - **Трафик в реальном времени** — вверх/вниз Б/с
 - **3 языка**: узбекский, русский, английский
@@ -27,7 +27,7 @@
 - **Split Tunneling** — белый/чёрный список
 - **Защита от DNS и IPv6 утечек**
 - **QR-сканер** — ссылки и AWG-конфиги
-- **Открытые источники** — 10+ бесплатных подписок (можно полностью отключить)
+- **Открытые источники** — 25+ бесплатных подписок (можно полностью отключить)
 - **AI Selector** — автовыбор лучшего сервера
 - **Пауза/Продолжить** — панель уведомлений
 - **Quick Settings Tile** — центр управления
@@ -36,26 +36,6 @@
 - **Биометрическая блокировка** — защита отпечатком/лицом
 - **HWID** — идентификация устройства в стиле incy
 - **Имя провайдера** — автоматически из заголовка `profile-title`
-
----
-
-## 📸 Скриншоты
-
-<p align="center">
-  <img src="docs/screenshots/01_home_off.jpg" width="220">
-  <img src="docs/screenshots/02_home_on.jpg" width="220">
-  <img src="docs/screenshots/03_servers.jpg" width="220">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/04_settings.jpg" width="220">
-  <img src="docs/screenshots/05_security.jpg" width="220">
-  <img src="docs/screenshots/06_sources.jpg" width="220">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/07_sources2.jpg" width="220">
-</p>
 
 ---
 
@@ -77,7 +57,7 @@
     cd NurVPN
     ./gradlew assembleRelease
 
-**Примечание:** `libbox.aar` уже включён в `app/libs/`. Для release-сборки создайте `keystore.properties` со своим signing config.
+**Примечание:** `libbox.aar` не хранится в Git (большой файл). Скачайте его из **Releases** и положите в `app/libs/libbox.aar`. Для release-сборки создайте `keystore.properties` со своим signing config.
 
 ---
 
@@ -112,6 +92,13 @@
 
 ## 📝 История изменений
 
+### v1.12.8 (2026-12-27)
+
+- AI Selector / ⚡ Быстрое подключение: реальный двухэтапный тест ВСЕХ серверов; подключается только рабочий конфиг
+- AI AWG / AI MASQUE: двухэтапный реальный тест; нерабочие помечаются красным ❌, рабочие показывают процент
+- Состояние сервиса доходит до UI напрямую (TunnelState listener) — больше нет «не подключено» при работающем VPN
+- Примечание Google Play Protect и README на EN/UZ/RU
+
 ### v1.8 (2026-10-15)
 
 - **Система HWID** (incy-style) — salt + Build.* → SHA-256 → 30 символов
@@ -122,10 +109,10 @@
 - **YAML парсер** — поддержка flat proxies
 - **Имя провайдера** — из заголовка `profile-title`
 - **AWG Config** — исправлен чекбокс
-- **Переводы** — UZ и RU полностью (370 строк)
+- **Переводы** — UZ и RU полностью (484 строк)
 - **Новый keystore** (обновление безопасности)
 
-### v1.8
+### v1.0
 
 - Первый публичный релиз
 
@@ -166,18 +153,3 @@ Pull request'ы и issue приветствуются!
 
 Если полезно — поставьте звезду!
 
----
-
-## 🚊 Документация кода
-
-Все файлы проекта задокументированы в формате MD:
-
-**📂 [docs/code/](docs/code)** — 111 файлов
-
-Состав:
-- `app/src/main/java/` — Kotlin код (backend, парсеры, UI, сервисы)
-- `app/src/main/res/` — XML ресурсы (layouts, strings, drawables)
-- `app/build.gradle` + `proguard-rules.pro`
-- Корневые Gradle-файлы (build, settings, properties)
-
-Каждый файл — заголовок и блок кода. Можно читать прямо на GitHub.

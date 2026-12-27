@@ -17,7 +17,7 @@
 
 ## Features
 
-- **18 protocols**: VLESS Reality, VLESS, VMess, Trojan, Shadowsocks, Hysteria, Hysteria2, TUIC, WireGuard, AmneziaWG 1.x/2.x/3.x, MASQUE, AnyTLS, ShadowTLS, SSH, SOCKS, HTTP/HTTPS, NaiveProxy
+- **16+ protocols**: VLESS (with Reality), VMess, Trojan, Shadowsocks, ShadowsocksR, Hysteria2, TUIC, Juicity, WireGuard, AmneziaWG 1.x/2.x/3.x, MASQUE, AnyTLS, ShadowTLS, SSH, SOCKS5, HTTP/HTTPS proxy
 - **Modern UI** — Material 3, dark-green + lime
 - **Real-time traffic** — up/down B/s
 - **3 languages**: Uzbek, Russian, English
@@ -27,7 +27,7 @@
 - **Split Tunneling** — Whitelist/Blacklist
 - **DNS leak + IPv6 protection**
 - **QR scanner** — links and AWG configs
-- **Open sources** — 10+ free subscriptions (can be fully disabled/removed)
+- **Open sources** — 25+ free subscriptions (can be fully disabled/removed)
 - **AI Selector** — auto-select best server
 - **Pause/Resume** — notification panel
 - **Quick Settings Tile** — control center
@@ -36,26 +36,6 @@
 - **Biometric Lock** — fingerprint/face protection for encrypted subscriptions
 - **HWID** — incy-style device identification
 - **Provider name** — auto-detected from profile-title header
-
----
-
-## 📸 Screenshots
-
-<p align="center">
-  <img src="docs/screenshots/01_home_off.jpg" width="220">
-  <img src="docs/screenshots/02_home_on.jpg" width="220">
-  <img src="docs/screenshots/03_servers.jpg" width="220">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/04_settings.jpg" width="220">
-  <img src="docs/screenshots/05_security.jpg" width="220">
-  <img src="docs/screenshots/06_sources.jpg" width="220">
-</p>
-
-<p align="center">
-  <img src="docs/screenshots/07_sources2.jpg" width="220">
-</p>
 
 ---
 
@@ -93,7 +73,6 @@ keyPassword=yourpassword
 ./gradlew assembleDebug
 
 ---
----
 
 ## Usage
 
@@ -126,6 +105,13 @@ keyPassword=yourpassword
 
 ## 📝 Changelog
 
+### v1.12.8 (2026-12-27)
+
+- AI Selector / ⚡ Quick Connect: real two-stage test over ALL servers; only a working config is connected
+- AI AWG / AI MASQUE: two-stage real test; dead configs marked with red ❌, working ones show quality %
+- Service state reaches the UI directly (TunnelState listener) — no more "disconnected" while VPN is up
+- Google Play Protect note and README available in EN/UZ/RU
+
 ### v1.8 (2026-10-15)
 
 - **HWID system** (incy-style) — salt + Build.* → SHA-256 → 30 chars
@@ -136,10 +122,10 @@ keyPassword=yourpassword
 - **YAML parser** — flat proxies support
 - **Provider name** — read from `profile-title` header
 - **AWG Config** — checkbox toggle fixed
-- **Translations** — UZ and RU complete (370 strings each)
+- **Translations** — UZ and RU complete (484 strings each)
 - **New keystore** (security update — previous one was exposed)
 
-### v1.8
+### v1.0
 
 - Initial public release
 
@@ -180,18 +166,3 @@ Pull requests and issues are welcome!
 
 If useful — give a star!
 
----
-
-## 🚊 Code Documentation
-
-All source files are documented in MD format:
-
-**📂 [docs/code/](docs/code)** — 111 files
-
-Contents:
-- `app/src/main/java/` — Kotlin code (backend, parsers, UI, services)
-- `app/src/main/res/` — XML resources (layouts, strings, drawables)
-- `app/build.gradle` + `proguard-rules.pro`
-- Root Gradle files (build, settings, properties)
-
-Each file — with a title and a code block. Can be read directly on GitHub.
