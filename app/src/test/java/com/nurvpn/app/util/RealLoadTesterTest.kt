@@ -109,6 +109,20 @@ class RealLoadTesterTest {
         assertTrue("AI Selector barcha serverlarni tekshirsin",
             home.contains("val top = ranked.mapNotNull"))
         assertTrue("Tez ulash barcha serverlarni tekshirsin",
-            home.contains("a.servers.sortedBy { if (it.ping in 1..9998)"))
+            home.contains("com.nurvpn.app.ai.SmartScoreEngine.computeScore"))
+    }
+
+    @Test
+    fun `AI progress matnlari 3 tilda va bekor qilish faqat VPN ulanganda`() {
+        val home = src("app/src/main/java/com/nurvpn/app/ui/home/HomeFragment.kt")
+        assertTrue("progress yorlig'i resursdan olinsin", home.contains("R.string.nv_ai_label_fast"))
+        assertTrue("AI test faqat VPN ulanganda bekor qilinsin",
+            home.contains("cancelled = { TunnelState.isConnected }"))
+        for (f in listOf("values", "values-en", "values-ru", "values-uz")) {
+            val s = src("app/src/main/res/$f/strings.xml")
+            assertTrue("$f: nv_ai_label_fast", s.contains("name=\"nv_ai_label_fast\""))
+            assertTrue("$f: nv_ai_label_awg", s.contains("name=\"nv_ai_label_awg\""))
+            assertTrue("$f: nv_ai_log_fast", s.contains("name=\"nv_ai_log_fast\""))
+        }
     }
 }

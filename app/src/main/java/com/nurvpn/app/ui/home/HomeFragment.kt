@@ -2468,12 +2468,16 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
         }
         // Eng tezlaridan boshlab BARCHA serverlarni navbat bilan tekshiramiz;
         // birinchi ISHLAYDOGANI topilgach to'xtaymiz (o'lik configlar o'tkazib yuboriladi).
-        val candidates = a.servers.sortedBy { if (it.ping in 1..9998) it.ping else Int.MAX_VALUE }
-        com.nurvpn.app.core.LogBuffer.add(
-            "TEZ ULASH: ${a.servers.size} server, ${a.subscriptions.size} obuna; ${candidates.size} nomzod real testdan o'tadi")
+        val now = System.currentTimeMillis()
+        val candidates = a.servers.sortedWith(compareByDescending<com.nurvpn.app.core.ServerItem> {
+            com.nurvpn.app.ai.SmartScoreEngine.computeScore(
+                com.nurvpn.app.storage.MetricsStore.get(a, it.link), now)
+        }.thenBy { if (it.ping in 1..9998) it.ping else Int.MAX_VALUE })
+        com.nurvpn.app.core.LogBuffer.add(getString(R.string.nv_ai_log_fast,
+            a.servers.size, a.subscriptions.size, candidates.size))
         if (candidates.isEmpty()) return
-        if (!aiTestRunning.compareAndSet(false, true)) return
-        realTestLinks(a, candidates.mapNotNull { it.link }, "fast", 45000L, 1) { delays ->
+        if (!beginAiTest()) return
+        realTestLinks(a, candidates.mapNotNull { it.link }, "fast", 60000L, 1) { delays ->
             val a2 = activity as? MainActivity
             if (a2 == null || delays == null) return@realTestLinks
             val idx = RealLoadTester.pickBest(delays)
@@ -3007,6 +3011,18 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
     // ===================================================================
     private val aiTestRunning = java.util.concurrent.atomic.AtomicBoolean(false)
 
+    /** AI test osilib qolmasin: 5 daqiqadan keyin majburan ochiladi. */
+    private val aiTestReset = Runnable { aiTestRunning.set(false) }
+    private fun beginAiTest(): Boolean {
+        if (!aiTestRunning.compareAndSet(false, true)) return false
+        ui.postDelayed(aiTestReset, 5 * 60_000L)
+        return true
+    }
+    private fun endAiTest() {
+        ui.removeCallbacks(aiTestReset)
+        aiTestRunning.set(false)
+    }
+
     private fun runAIAnalysisAwg() = runAiForAwgType("awg")
     private fun runAIAnalysisMasque() = runAiForAwgType("masque")
 
@@ -3014,10 +3030,10 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
     private fun showAiProgress(kind: String, done: Int, total: Int) {
         val v = aiProgress ?: return
         val label = when (kind) {
-            "masque" -> "AI MASQUE"
-            "awg" -> "AI AWG"
-            "server" -> "AI SELECTOR"
-            else -> "⚡ TEZ ULASH"
+            "masque" -> getString(R.string.nv_ai_label_masque)
+            "awg" -> getString(R.string.nv_ai_label_awg)
+            "server" -> getString(R.string.nv_ai_label_server)
+            else -> getString(R.string.nv_ai_label_fast)
         }
         v.text = getString(R.string.nv_ai_progress, label,
             RealLoadTester.progressPercent(done, total), done, total)
@@ -3032,7 +3048,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 Toast.LENGTH_SHORT).show()
             return
         }
-        if (!aiTestRunning.compareAndSet(false, true)) return
+        if (!beginAiTest()) return
         val wasActive = NurVpnService.isActive || TunnelState.isConnected || a.isRunning || a.connectStart > 0
         if (wasActive) a.stopVpn()
         val confs = list.map { it.rawConf }
@@ -3062,14 +3078,14 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                                 if (isAdded) showAiProgress(kind, done, total)
                             }
                         },
-                        cancelled = { NurVpnService.isActive })
+                        cancelled = { TunnelState.isConnected })
                 }
             } catch (t: Throwable) {
                 android.util.Log.e("NurVPN", "AI $kind real test xatosi: ${t.message}", t)
             }
             val act = activity
             if (act == null) {
-                aiTestRunning.set(false)
+                endAiTest()
                 return@Thread
             }
             act.runOnUiThread {
@@ -3099,7 +3115,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                         best.name ?: kind.uppercase(), best.ping), Toast.LENGTH_LONG).show()
                 } finally {
                     aiProgress?.visibility = View.GONE
-                    aiTestRunning.set(false)
+                    endAiTest()
                 }
             }
         }.apply { name = "NurVPN-ai-$kind"; isDaemon = true }.start()
@@ -3138,7 +3154,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                         onProgress = { d, t ->
                             a.runOnUiThread { if (isAdded) showAiProgress(kind, d, t) }
                         },
-                        cancelled = { NurVpnService.isActive },
+                        cancelled = { TunnelState.isConnected },
                         buildConfig = { link ->
                             com.nurvpn.app.config.SingBoxConfig.buildFullConfig(link, dns, "", v6, a)
                         },
@@ -3151,7 +3167,7 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             }
             a.runOnUiThread {
                 aiProgress?.visibility = View.GONE
-                aiTestRunning.set(false)
+                endAiTest()
                 if (isAdded) onDone(delays)
             }
         }.apply { name = "NurVPN-ai-$kind"; isDaemon = true }.start()
@@ -3164,8 +3180,8 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
             return
         }
         Toast.makeText(context, R.string.toast_ai_analyzing, Toast.LENGTH_SHORT).show()
-        com.nurvpn.app.core.LogBuffer.add(
-            "AI SELECTOR: ${a.servers.size} server, ${a.subscriptions.size} obuna tekshiriladi")
+        com.nurvpn.app.core.LogBuffer.add(getString(R.string.nv_ai_log_selector,
+            a.servers.size, a.subscriptions.size))
         ai?.selectBest(a.servers, object : AIServerSelector.Listener {
             override fun onAnalysisStart() {}
             override fun onServerScored(s: ServerItem, score: Double) {}
@@ -3175,8 +3191,8 @@ fv<View>(R.id.header_awg)?.setOnClickListener { toggleAwg() }
                 // Ping bosqichidagi eng yaxshi 5 nomzodni haqiqiy tunnel testidan o'tkazamiz:
                 // aks holda ping javob bergan, lekin tunnel o'tmaydigan config ulanib qoladi.
                 val top = ranked.mapNotNull { ins -> a2.servers.find { it.link == ins.link } }
-                if (top.isEmpty() || !aiTestRunning.compareAndSet(false, true)) return
-                realTestLinks(a2, top.mapNotNull { it.link }, "server", 90000L, 3) { delays ->
+                if (top.isEmpty() || !beginAiTest()) return
+                realTestLinks(a2, top.mapNotNull { it.link }, "server", 120000L, 3) { delays ->
                     val a3 = activity as? MainActivity ?: return@realTestLinks
                     if (delays == null) {
                         Toast.makeText(context, R.string.nv_ai_no_result, Toast.LENGTH_LONG).show()
